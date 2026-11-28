@@ -1,4 +1,4 @@
-# Dashboard (FR-10) - Week 9: dashboard skeleton
+# Dashboard (FR-10) - Week 9 skeleton, Week 10: connected to the detector, Trust Score and real captures
 
 ## Run
 From the repo root, with the venv active:
@@ -44,3 +44,37 @@ feature CSV (+ optional baseline JSON / devices.csv) produced by the features mo
 * Week 11: fill `trust_scores()` from `AnomalyDetectorRegistry` + `TrustScoreEngine.update()` records
   (`new_score`, `trust_level`, `access_decision`, `contributions`), add a score column + colour per
   `TRUST_LEVELS` (Trusted / Suspicious / Quarantined / Blocked) and a score-over-time chart.
+
+
+## Week 10: dashboard connected to the model output (Student 4)
+New file `scoring.py` wires the team's modules to a `Dataset`, the same pipeline as `anomaly/evaluate.py`:
+`build_baseline()` (first 50 windows of each device in the **normal** capture) -> `DeviceAnomalyDetector.score_table()` ->
+`TrustScoreEngine.update()` in time order (start score 100). No model code was added or changed.
+`integrations.trust_scores()` now returns that table (columns of the agreed contract + `phase`, `source`, `why`);
+`access_levels()` and `explanations()` stay `None` (Student 3).
+
+| Page | What changed |
+|---|---|
+| Overview | Trust score + level per device, score-over-time chart (level borders 80 / 50 / 20), "Model anomalies" metric |
+| Device details | Trust score metric and chart for the selected device |
+| Alerts | Tabs: **Model anomalies** (severity, detected by, points lost per feature) and the Week 9 rule-based table |
+| Explanations | Points lost per feature (engine `contributions`) next to the z-score table, score after the window |
+| Data health | Scoring status: which devices have a baseline, refused baselines with the reason |
+| Sidebar | Real lab captures (`data/processed/normal_*` / `attack_*`, newest) next to the synthetic samples; optional normal capture for uploads |
+
+Rules: a device without a baseline (fewer than 50 windows, or a baseline the data check refused) shows LEARNING / NO BASELINE
+and **no score**. Without a normal capture an upload learns from its own first 50 windows, and those windows are LEARNING.
+
+### Expected result (model, `PYTHONPATH=src pytest tests/test_dashboard_scoring.py`)
+| Scenario | Model anomalies | Trust score |
+|---|---|---|
+| Synthetic - normal | 4 (cam-01 1, therm-01 3) | all Trusted at the end |
+| Synthetic - attack | 23 (cam-01 20, therm-01 3) | cam-01 reaches 0, ends Quarantined (32); others Trusted |
+| Real lab - normal | 2 | all Trusted |
+| Real lab - attack | 28 (cam-01 27, sensor-01 1) | cam-01 Blocked (ends at 4); others Trusted. 23/23 attack windows, 5/196 false alarms = `docs/ANOMALY_WEEK10.md` |
+
+The synthetic samples are not what the model was tuned on: therm-01 has 3 false alarms there (lowest score 71).
+
+## Next
+* Week 11: core UI (FR-10) on top of this; `access_levels()` when Student 3 delivers FR-07/08.
+* Week 12: `explanations()` with SHAP values (Student 3); the Explanations page already shows the penalty split.

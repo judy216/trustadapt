@@ -21,6 +21,12 @@ SAMPLE_SCENARIOS = {
     "Synthetic - attack (flood / scan / exfil on cam-01)": "synthetic_attack_features.csv",
 }
 SAMPLE_BASELINE = "synthetic_normal_baseline.json"
+SAMPLE_NORMAL = "synthetic_normal_features.csv"      # baseline source for both sample scenarios
+
+# Real lab captures (Student 1): newest data/processed/normal_*/attack_* files, if present in this checkout
+ROOT = Path(__file__).resolve().parents[3]
+REAL_DIR = ROOT / "data" / "processed"
+REAL_DEVICES_CSV = ROOT / "lab" / "devices.csv"
 
 
 class DataError(ValueError):
@@ -33,6 +39,8 @@ class Dataset:
     baseline: dict = field(default_factory=dict)  # per-MAC baseline JSON (may be empty)
     devices: pd.DataFrame = field(default_factory=pd.DataFrame)
     source: str = ""
+    baseline_features: pd.DataFrame | None = None   # normal capture the baselines are learned from (None: own first 50 windows)
+    scores: object = None                            # scoring.ScoreResult, filled by scoring.attach_scores
 
 
 # --------------------------------------------------------------------------- loading
@@ -72,14 +80,15 @@ def load_devices(src: str | Path | IO | None) -> pd.DataFrame:
     return d[["mac", "name", "type"]]
 
 
-def build_dataset(features, baseline=None, devices=None, source: str = "") -> Dataset:
+def build_dataset(features, baseline=None, devices=None, source: str = "", baseline_features=None) -> Dataset:
     f = load_features(features)
     dev = load_devices(devices)
     names = dict(zip(dev["mac"], dev["name"]))
     types = dict(zip(dev["mac"], dev["type"]))
     f["device_name"] = f["device_mac"].map(names).fillna(f["device_mac"])
     f["device_type"] = f["device_mac"].map(types).fillna("unknown")
-    return Dataset(features=f, baseline=load_baseline(baseline), devices=dev, source=source)
+    bf = load_features(baseline_features) if baseline_features is not None else None
+    return Dataset(features=f, baseline=load_baseline(baseline), devices=dev, source=source, baseline_features=bf)
 
 
 def load_sample(scenario: str) -> Dataset:
@@ -88,7 +97,32 @@ def load_sample(scenario: str) -> Dataset:
         SAMPLE_DIR / SAMPLE_BASELINE,
         DEVICES_CSV,
         source=scenario,
+        baseline_features=SAMPLE_DIR / SAMPLE_NORMAL,
     )
+
+
+def _latest(pattern: str) -> Path | None:
+    files = sorted(REAL_DIR.glob(pattern))
+    return files[-1] if files else None
+
+
+def real_scenarios() -> dict[str, str]:
+    """{sidebar label: 'normal' | 'attack'} for the real captures found in data/processed/."""
+    normal, attack = _latest("normal_*_features.csv"), _latest("attack_*_features.csv")
+    out = {}
+    if normal:
+        out["Real lab - normal"] = "normal"
+        if attack:
+            out["Real lab - attack"] = "attack"
+    return out
+
+
+def load_real(scenario: str) -> Dataset:
+    normal = _latest("normal_*_features.csv")
+    feats = normal if real_scenarios()[scenario] == "normal" else _latest("attack_*_features.csv")
+    return build_dataset(feats, _latest("normal_*_baseline.json"),
+                         REAL_DEVICES_CSV if REAL_DEVICES_CSV.exists() else DEVICES_CSV,
+                         source=f"{scenario} ({feats.name})", baseline_features=normal)
 
 
 # --------------------------------------------------------------------------- derived views

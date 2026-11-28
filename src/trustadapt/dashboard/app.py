@@ -15,22 +15,26 @@ SRC = str(Path(__file__).resolve().parents[2])
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
-from trustadapt.dashboard.data import SAMPLE_SCENARIOS, DataError, build_dataset, load_sample  # noqa: E402
+from trustadapt.dashboard.data import (SAMPLE_SCENARIOS, DataError, build_dataset, load_real, load_sample,  # noqa: E402
+                                       real_scenarios)
+from trustadapt.dashboard.scoring import attach_scores  # noqa: E402
 
 st.set_page_config(page_title="TrustAdapt", page_icon=":material/shield:", layout="wide")
 
 
 
-@st.cache_data(show_spinner=False)
-def _sample(scenario: str):
-    return load_sample(scenario)
+@st.cache_data(show_spinner="Scoring windows (baseline, detector, Trust Score)...")
+def _scenario(scenario: str):
+    ds = load_sample(scenario) if scenario in SAMPLE_SCENARIOS else load_real(scenario)
+    return attach_scores(ds)
 
 
-@st.cache_data(show_spinner=False)
-def _uploaded(features: bytes, baseline: bytes | None, devices: bytes | None, name: str):
+@st.cache_data(show_spinner="Scoring windows (baseline, detector, Trust Score)...")
+def _uploaded(features: bytes, baseline: bytes | None, devices: bytes | None, normal: bytes | None, name: str):
     import io
     wrap = lambda b: io.BytesIO(b) if b is not None else None  # noqa: E731
-    return build_dataset(wrap(features), wrap(baseline), wrap(devices), source=f"Upload: {name}")
+    return attach_scores(build_dataset(wrap(features), wrap(baseline), wrap(devices), source=f"Upload: {name}",
+                                       baseline_features=wrap(normal)))
 
 
 with st.sidebar:
@@ -40,15 +44,18 @@ with st.sidebar:
     ds = None
     try:
         if mode == "Sample data":
-            scenario = st.selectbox("Scenario", list(SAMPLE_SCENARIOS))
-            ds = _sample(scenario)
+            scenario = st.selectbox("Scenario", list(SAMPLE_SCENARIOS) + list(real_scenarios()))
+            ds = _scenario(scenario)
         else:
             f = st.file_uploader("Feature CSV (FR-03)", type="csv")
             b = st.file_uploader("Baseline JSON (optional)", type="json")
             d = st.file_uploader("devices.csv (optional)", type="csv")
+            n = st.file_uploader("Normal capture CSV (optional)", type="csv",
+                                 help="Baselines are learned from this file. Without it each device learns from its "
+                                      "own first 50 windows and those windows are shown as LEARNING.")
             if f is not None:
                 ds = _uploaded(f.getvalue(), b.getvalue() if b else None,
-                               d.getvalue() if d else None, f.name)
+                               d.getvalue() if d else None, n.getvalue() if n else None, f.name)
             else:
                 st.info("Upload a `*_features.csv` from the extraction pipeline.")
     except DataError as e:
