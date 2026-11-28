@@ -28,13 +28,26 @@ if not base:
     st.stop()
 
 mean, std = base.get("ml_mean", {}), base.get("ml_std", {})
+sc = integrations.trust_scores(ds)
+rec = None
+if sc is not None:
+    hit = sc[(sc["device_mac"] == mac) & (sc["window_start"] == row["window_start"])]
+    rec = hit.iloc[0] if len(hit) and hit.iloc[0]["phase"] == "MONITORING" else None
+penalty = rec["contributions"] if rec is not None else {}
+if rec is not None:
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Trust score after this window", f"{rec['new_score']:.0f}", rec["trust_level"], delta_color="off")
+    m2.metric("Anomaly severity", f"{rec['anomaly_score']:.2f}", "anomalous" if rec["anomalous"] else "normal", delta_color="off")
+    m3.metric("Points lost", f"{rec['penalty']:.1f}")
+
 rows = []
 for feat in ML_FEATURES:
     m, s = mean.get(feat), std.get(feat)
     s = max(s, std_floor(feat)) if s is not None else None  # same floor as Student 2 -> same z-scores
     z = (row[feat] - m) / s if m is not None and s else None
     rows.append({"feature": label(feat), "value": float(row[feat]), "baseline mean": m,
-                 "baseline std (floored)": s, "z-score": z})
+                 "baseline std (floored)": s, "z-score": z,
+                 "points lost": float(penalty.get(feat, 0.0))})
 table = pd.DataFrame(rows)
 st.dataframe(
     table,
@@ -43,6 +56,7 @@ st.dataframe(
         "value": st.column_config.NumberColumn(format="%.2f"),
         "baseline mean": st.column_config.NumberColumn(format="%.2f"),
         "baseline std (floored)": st.column_config.NumberColumn(format="%.2f"),
+        "points lost": st.column_config.NumberColumn(format="%.1f", help="Trust Score points this feature cost in this window (engine contributions)"),
         "z-score": st.column_config.NumberColumn(format="%+.1f", help="(value - mean) / max(std, floor); floor 1.0, or 0.2 for the two flags"),
     },
 )
