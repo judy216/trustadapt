@@ -43,7 +43,7 @@ if rec is not None:
 rows = []
 for feat in ML_FEATURES:
     m, s = mean.get(feat), std.get(feat)
-    s = max(s, std_floor(feat)) if s is not None else None  # same floor as Student 2 -> same z-scores
+    s = max(s, std_floor(feat, m or 0.0)) if s is not None else None  # same floor as the detector profile (B8)
     z = (row[feat] - m) / s if m is not None and s else None
     rows.append({"feature": label(feat), "value": float(row[feat]), "baseline mean": m,
                  "baseline std (floored)": s, "z-score": z,
@@ -57,6 +57,6 @@ st.dataframe(
         "baseline mean": st.column_config.NumberColumn(format="%.2f"),
         "baseline std (floored)": st.column_config.NumberColumn(format="%.2f"),
         "points lost": st.column_config.NumberColumn(format="%.1f", help="Trust Score points this feature cost in this window (engine contributions)"),
-        "z-score": st.column_config.NumberColumn(format="%+.1f", help="(value - mean) / max(std, floor); floor 1.0, or 0.2 for the two flags"),
+        "z-score": st.column_config.NumberColumn(format="%+.1f", help="(value - mean) / max(std, floor); floor = max(per-feature floor, 5% of |mean|), as in the detector"),
     },
 )

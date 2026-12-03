@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import fields
 
 from trustadapt.features.schema import IoTDeviceFeatureVector
-from trustadapt.baseline.baseline_profile import ABS_FLOOR
+from trustadapt.baseline.baseline_profile import ABS_FLOOR, REL_FLOOR
 from trustadapt.trust_score.engine import FLAG_FIELDS, TRUST_LEVELS  # noqa: F401
 
 FEATURE_COLUMNS = [f.name for f in fields(IoTDeviceFeatureVector)]   # window_start + 19 fields
@@ -19,9 +19,14 @@ BASELINE_WINDOWS = 50        # FR-04 learning period
 DISPLAY_TZ = "Asia/Riyadh"
 
 
-def std_floor(feature: str) -> float:
-    """Same per-feature floor as TrustScoreEngine.z_scores (ABS_FLOOR, Week 10), so dashboard z-scores match the Trust Score."""
-    return ABS_FLOOR[feature]
+def std_floor(feature: str, mean: float = 0.0) -> float:
+    """Same floor as BaselineProfile (Week 10): max(ABS_FLOOR[feature], REL_FLOOR x |mean|).
+
+    The pipeline baseline JSON stores the raw std (ml_std); the detector's profile stores the floored std. Passing the
+    baseline mean gives the profile's value, so the z-scores on the Explanations page match the detector (bug B8).
+    Without a mean only the absolute floor is applied (the Week 10 behaviour).
+    """
+    return max(ABS_FLOOR[feature], REL_FLOOR * abs(float(mean)))
 
 
 # Human-readable labels + units shown in the UI (definitions: Student 1 DATA_DICTIONARY.md)

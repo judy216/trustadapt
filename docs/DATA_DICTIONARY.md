@@ -33,6 +33,21 @@ Windows with no traffic are still emitted (all rates/counts/sizes/activity = 0),
 flag fires), `port_whitelist`, `known_destinations` (peers the device sent traffic to in the 50 baseline windows only, including sessions already open when the capture started), `ml_mean` and `ml_std` (mean / population std of the 12 ML values over the baseline windows).
 Features with `ml_std == 0` (e.g. new_destination_count) need the zero-std rule from the Trust Score design.
 
+**Two baseline formats (bug B8, checked in Week 11).** The system has two baseline files and both are correct:
+
+| | Pipeline JSON (`<stem>_baseline.json`) | Detector profile (`BaselineProfile.save`, one file per device) |
+|---|---|---|
+| Written by | `features/extract.py` | `baseline/baseline_profile.py` |
+| Layout | `ml_mean` / `ml_std` as `{feature: value}` | `mean` / `std` as 12-value arrays in `ML_FEATURES` order, plus thresholds and the model file |
+| Mean | same 50 windows, identical values | same |
+| Std | raw population std (can be 0) | floored: `max(ABS_FLOOR[f], 5% x abs(mean))` |
+| Used for | flags (`spike_threshold`, whitelist), dashboard charts | detector z-scores and Trust Score |
+
+To get the profile's std from the pipeline JSON, apply the same floor: `dashboard.contract.std_floor(feature, mean)`.
+On the real normal capture the means match exactly and the floored stds match for all 3 devices x 12 features.
+Before Week 11 the dashboard applied only the absolute floor, so for cam-01 `std_packet_size` it divided by 14.7 instead
+of 27.8 and showed a z-score about 1.9x larger than the detector's.
+
 ## Units and conventions
 * Sizes are **link-layer frame lengths** (same as Wireshark `frame.len`). Not payload size.
 * Inter-arrival times are in **milliseconds**; rates are per second.
@@ -56,9 +71,11 @@ The feature table names only the busiest flow, so use this file when every port 
 
 ## SQLite table `feature_vectors` (optional, `--db`)
 The 20 columns of the feature table in the same order and names. Types: `window_start` REAL, text columns TEXT, counts and flags
-INTEGER, rates/sizes REAL. Primary key `(device_mac, window_start)`; writing a window again replaces its row. The file is opened in WAL
-mode so another process can read while the pipeline writes. Proposal for the shared store; confirm with Integration & Docs.
-Captures made at different times never collide. The two synthetic captures use the same timestamps, so loading the second one replaces the first.
+INTEGER, rates/sizes REAL. Week 11: an extra first column `capture` (TEXT, the file stem, e.g. `attack_20261119_030826`);
+primary key `(capture, device_mac, window_start)`; writing a window again replaces its row. A Week 10 file without the column is
+upgraded on first use (old rows get `capture = ''`). The file is opened in WAL mode so another process can read while the pipeline
+writes. Captures are kept apart by name, so the two synthetic captures (same timestamps) no longer overwrite each other.
+`read_feature_vectors(db, capture=..., since=...)` returns the 20 CSV columns only, in the CSV order.
 
 ## Frame sizes and packet counts
 Packet counts, `bytes_sent_rate`, `mean_packet_size`, `std_packet_size` and the inter-arrival values refer to **link-sized frames**: a TCP frame
