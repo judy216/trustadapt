@@ -46,6 +46,11 @@ bash scripts/run_pipeline.sh data/raw/synthetic_attack.pcap data/processed/synth
 Each run writes `<stem>_features.csv`, `<stem>_baseline.json` (normal captures) and `<stem>_ports.csv`.
 To also fill the shared SQLite store: `TA_DB=data/trustadapt.db bash scripts/run_pipeline.sh <pcap> [baseline.json]`
 (or `--db` on `ta-extract`). Writing the same capture again replaces rows, never duplicates them.
+Each capture is stored under its own name (`capture` column, for example `attack_20261119_030826`), so normal and attack
+captures can share one file. CSVs that already exist can be loaded without the pcap:
+`python -m trustadapt.store.feature_vectors data/processed/*_features.csv --db data/trustadapt.db`.
+The dashboard lists every capture in `data/trustadapt.db` (or the file in `TA_DB`) as "Store - <capture>" next to the CSV scenarios.
+`TA_DROP_PARTIAL=1` drops the first and last window, which the capture start / stop cut short.
 TCP frames larger than the MTU (merged by offload on the capture interface) are split into link-sized frames by default;
 `TA_MTU=0` keeps frames as captured, `TA_MTU=9014` suits a jumbo-frame lab. Extract and validate always use the same value.
 

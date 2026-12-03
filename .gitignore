@@ -222,6 +222,8 @@ __marimo__/
 # TrustAdapt
 data/
 *.db
+*.db-wal
+*.db-shm
 *.pkl
 .env
 .venv/

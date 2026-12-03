@@ -401,8 +401,9 @@ def main(argv: list[str] | None = None) -> int:
     pd.DataFrame(ports, columns=PORT_COLUMNS).to_csv(ports_path, index=False)
     log.info("ports     -> %s  (%d rows)", ports_path, len(ports))
     if a.db:
-        from trustadapt.store.feature_vectors import write_feature_vectors   # shared store; only imported when --db is used
-        log.info("database  -> %s  (%d rows written)", a.db, write_feature_vectors(a.db, table))
+        from trustadapt.store.feature_vectors import capture_name, write_feature_vectors   # only imported with --db
+        log.info("database  -> %s  (%d rows written, capture %s)", a.db,
+                 write_feature_vectors(a.db, table, capture_name(out)), capture_name(out))
     log.info("features  -> %s  (%d rows, %d devices)", out, len(table), table["device_mac"].nunique())
     return 0
 

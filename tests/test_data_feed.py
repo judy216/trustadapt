@@ -46,3 +46,58 @@ def test_drop_partial_end_to_end_and_validate(tmp_path):
 
     errs, _ = cross_check(str(tmp_path / "cut.pcap"), trimmed)       # validate compares the same windows
     assert errs == []
+
+
+# ---- shared store: capture column and dashboard feed ------------------------------------------------------
+import sqlite3
+
+from trustadapt.dashboard import data as dash
+from trustadapt.features.schema import FEATURE_COLUMNS
+from trustadapt.store.feature_vectors import list_captures, main as store_main, read_feature_vectors, write_feature_vectors
+
+FIX = __import__("pathlib").Path(__file__).resolve().parent / "fixtures"
+
+
+def _fixture(name):
+    return pd.read_csv(FIX / name, keep_default_na=False, na_values=[])[FEATURE_COLUMNS]
+
+
+def test_two_captures_stay_apart_in_the_store(tmp_path):
+    db = tmp_path / "s.db"
+    normal, attack = _fixture("synthetic_normal_features.csv"), _fixture("synthetic_attack_features.csv")
+    write_feature_vectors(db, normal, "normal_x")
+    write_feature_vectors(db, attack, "attack_x")
+    write_feature_vectors(db, attack, "attack_x")                       # re-run: no duplicates
+    assert set(list_captures(db)) == {"normal_x", "attack_x"}
+    assert len(read_feature_vectors(db, capture="attack_x")) == len(attack)
+    assert len(read_feature_vectors(db)) == len(normal) + len(attack)
+    back = read_feature_vectors(db, capture="normal_x")
+    assert list(back.columns) == FEATURE_COLUMNS                         # same layout as the CSV (data contract)
+    last = back["window_start"].max()
+    assert read_feature_vectors(db, capture="normal_x", since=last).empty  # live polling: nothing newer yet
+
+
+def test_week10_table_is_upgraded(tmp_path):
+    db = tmp_path / "old.db"
+    cols = ", ".join(f"{c} TEXT" for c in FEATURE_COLUMNS)
+    con = sqlite3.connect(db)
+    con.execute(f"CREATE TABLE feature_vectors ({cols}, PRIMARY KEY (device_mac, window_start))")
+    con.execute(f"INSERT INTO feature_vectors VALUES ({', '.join('?' * len(FEATURE_COLUMNS))})",
+                [1.0, CAM] + ["0"] * (len(FEATURE_COLUMNS) - 2))
+    con.commit()
+    con.close()
+    assert len(read_feature_vectors(db)) == 1                            # old row kept, capture = ""
+    assert list_captures(db) == [""]
+
+
+def test_dashboard_loads_a_capture_from_the_store(tmp_path, monkeypatch):
+    db = tmp_path / "s.db"
+    (tmp_path / "normal_1_features.csv").write_bytes((FIX / "synthetic_normal_features.csv").read_bytes())
+    (tmp_path / "attack_1_features.csv").write_bytes((FIX / "synthetic_attack_features.csv").read_bytes())
+    assert store_main([str(tmp_path / "normal_1_features.csv"), str(tmp_path / "attack_1_features.csv"), "--db", str(db)]) == 0
+    monkeypatch.setattr(dash, "STORE_DB", db)
+    labels = dash.real_scenarios()
+    assert "Store - attack_1" in labels and "Store - normal_1" in labels
+    ds = dash.load_real("Store - attack_1")
+    assert len(ds.features) == len(_fixture("synthetic_attack_features.csv"))
+    assert ds.baseline_features is not None and len(ds.baseline_features) == len(_fixture("synthetic_normal_features.csv"))
