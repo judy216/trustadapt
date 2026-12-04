@@ -136,6 +136,29 @@ def _packet_table(f: pd.DataFrame, mtu: int | None = MTU_FRAME) -> pd.DataFrame:
     return p
 
 
+def full_windows_only(pk: pd.DataFrame) -> pd.DataFrame:
+    """Keep only packets of windows the capture covered from start to end.
+
+    Windows are aligned to multiples of 10 s (epoch time), but tcpdump starts and stops at any moment, so the
+    window holding the first packet usually starts before the capture and the window holding the last packet is
+    cut by the stop. Such windows show too few packets (cam-01, first attack window: 1.9 pkt/s instead of ~6)
+    and raise false alarms. The first window is kept only if the capture starts exactly on its boundary; the
+    last window is always dropped, because the stop time is not in the flow data.
+    """
+    if pk.empty:
+        return pk
+    t_min, t_max = float(pk["t"].min()), float(pk["t"].max())
+    lo = int(t_min // WINDOW_MS)
+    if t_min > lo * WINDOW_MS:
+        lo += 1
+    hi = int(t_max // WINDOW_MS) - 1
+    n_before = pk["window"].nunique()
+    pk = pk[(pk["window"] >= lo) & (pk["window"] <= hi)]
+    log.info("--drop-partial: kept windows %d..%d, dropped %d partial window(s)", lo, hi,
+             n_before - pk["window"].nunique())
+    return pk
+
+
 def _std(x: np.ndarray) -> float:
     return float(np.std(x)) if len(x) > 1 else 0.0       # population std; 1 sample -> 0
 
@@ -180,6 +203,7 @@ def build_features(
     baselines: dict[str, dict] | None = None,
     ports_out: list[dict] | None = None,
     mtu: int | None = MTU_FRAME,
+    drop_partial: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
     """Return (feature table, baseline per device).
 
@@ -188,12 +212,19 @@ def build_features(
     ports_out: optional list that receives one row per device x window x destination port the device sent to
     (the identifier columns only describe the busiest flow, so a scan is invisible there).
     mtu: largest normal frame (default 1514). TCP frames above it are split as a link would carry them; 0 disables.
+    drop_partial: drop the first and last window of the capture, which the capture start / stop cut short
+    (see full_windows_only). The LEARNING period then starts at the first full window.
     Raises NoDevicesFound if no device can be matched in the capture.
     """
     f = prepare_flows(flows)
     if f.empty:
         return pd.DataFrame(columns=FEATURE_COLUMNS), {}
     pk = _packet_table(f, mtu)
+    if drop_partial:
+        pk = full_windows_only(pk)
+        if pk.empty:
+            log.warning("capture is shorter than one full %d s window, nothing left after --drop-partial", WINDOW_S)
+            return pd.DataFrame(columns=FEATURE_COLUMNS), {}
     first_window, last_window = int(pk["window"].min()), int(pk["window"].max())
 
     if devices is not None:
@@ -341,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mtu", type=int, default=MTU_FRAME,
                     help="largest normal frame in bytes (default 1514). TCP frames above it come from segmentation offload "
                          "and are split into link-sized frames; 0 = keep frames as captured")
+    ap.add_argument("--drop-partial", action="store_true",
+                    help="drop the first and last window, which the capture start / stop cut short")
     ap.add_argument("--db", help="SQLite file: also write the vectors to its feature_vectors table (shared store)")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
@@ -351,7 +384,8 @@ def main(argv: list[str] | None = None) -> int:
     ext = json.loads(Path(a.baseline_from).read_text()) if a.baseline_from else None
     ports: list[dict] = []
     try:
-        table, baselines = build_features(flows, load_devices(a.devices), ext, ports_out=ports, mtu=a.mtu)
+        table, baselines = build_features(flows, load_devices(a.devices), ext, ports_out=ports, mtu=a.mtu,
+                                          drop_partial=a.drop_partial)
     except NoDevicesFound as err:
         log.error("ERROR: %s", err)
         return 2
@@ -367,8 +401,9 @@ def main(argv: list[str] | None = None) -> int:
     pd.DataFrame(ports, columns=PORT_COLUMNS).to_csv(ports_path, index=False)
     log.info("ports     -> %s  (%d rows)", ports_path, len(ports))
     if a.db:
-        from trustadapt.store.feature_vectors import write_feature_vectors   # shared store; only imported when --db is used
-        log.info("database  -> %s  (%d rows written)", a.db, write_feature_vectors(a.db, table))
+        from trustadapt.store.feature_vectors import capture_name, write_feature_vectors   # only imported with --db
+        log.info("database  -> %s  (%d rows written, capture %s)", a.db,
+                 write_feature_vectors(a.db, table, capture_name(out)), capture_name(out))
     log.info("features  -> %s  (%d rows, %d devices)", out, len(table), table["device_mac"].nunique())
     return 0
 

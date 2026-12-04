@@ -5,6 +5,7 @@ Pure pandas, no Streamlit import, so every function here is unit-tested in tests
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
@@ -27,6 +28,9 @@ SAMPLE_NORMAL = "synthetic_normal_features.csv"      # baseline source for both 
 ROOT = Path(__file__).resolve().parents[3]
 REAL_DIR = ROOT / "data" / "processed"
 REAL_DEVICES_CSV = ROOT / "lab" / "devices.csv"
+# Shared SQLite store written by the pipeline (run_pipeline.sh with TA_DB=...). TA_DB overrides the default path.
+STORE_DB = Path(os.environ.get("TA_DB", ROOT / "data" / "trustadapt.db"))
+STORE_PREFIX = "Store - "
 
 
 class DataError(ValueError):
@@ -44,8 +48,8 @@ class Dataset:
 
 
 # --------------------------------------------------------------------------- loading
-def load_features(src: str | Path | IO) -> pd.DataFrame:
-    df = pd.read_csv(src)
+def load_features(src: str | Path | IO | pd.DataFrame) -> pd.DataFrame:
+    df = src.copy() if isinstance(src, pd.DataFrame) else pd.read_csv(src)
     missing = [c for c in FEATURE_COLUMNS if c not in df.columns]
     if missing:
         raise DataError(f"Feature CSV is missing columns: {', '.join(missing)}")
@@ -106,18 +110,43 @@ def _latest(pattern: str) -> Path | None:
     return files[-1] if files else None
 
 
+def store_captures() -> list[str]:
+    """Captures in the shared SQLite store (empty when the file does not exist)."""
+    from trustadapt.store.feature_vectors import list_captures
+    return [c for c in list_captures(STORE_DB) if c]
+
+
 def real_scenarios() -> dict[str, str]:
-    """{sidebar label: 'normal' | 'attack'} for the real captures found in data/processed/."""
+    """{sidebar label: 'normal' | 'attack' | capture name} for the real captures in data/processed/ and the store."""
     normal, attack = _latest("normal_*_features.csv"), _latest("attack_*_features.csv")
     out = {}
     if normal:
         out["Real lab - normal"] = "normal"
         if attack:
             out["Real lab - attack"] = "attack"
+    for cap in store_captures():
+        out[STORE_PREFIX + cap] = cap
     return out
 
 
+def load_store(capture: str) -> Dataset:
+    """One capture from the shared store. Baselines: the newest normal capture in the store and its baseline JSON."""
+    from trustadapt.store.feature_vectors import read_feature_vectors
+    feats = read_feature_vectors(STORE_DB, capture=capture)
+    if feats.empty:
+        raise DataError(f"Capture {capture} has no rows in {STORE_DB}.")
+    normals = [c for c in store_captures() if c.startswith("normal_")]
+    normal = normals[-1] if normals else None
+    base_json = REAL_DIR / f"{normal}_baseline.json" if normal else None
+    return build_dataset(feats, base_json if base_json and base_json.exists() else None,
+                         REAL_DEVICES_CSV if REAL_DEVICES_CSV.exists() else DEVICES_CSV,
+                         source=f"{STORE_PREFIX}{capture} ({STORE_DB.name})",
+                         baseline_features=read_feature_vectors(STORE_DB, capture=normal) if normal else None)
+
+
 def load_real(scenario: str) -> Dataset:
+    if scenario.startswith(STORE_PREFIX):
+        return load_store(scenario.removeprefix(STORE_PREFIX))
     normal = _latest("normal_*_features.csv")
     feats = normal if real_scenarios()[scenario] == "normal" else _latest("attack_*_features.csv")
     return build_dataset(feats, _latest("normal_*_baseline.json"),

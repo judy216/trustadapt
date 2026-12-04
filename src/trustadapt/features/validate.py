@@ -62,8 +62,12 @@ def check_schema(df: pd.DataFrame) -> list[str]:
 
 
 # --------------------------------------------------------------------------- capture check
-def exact_counts(pcap: str, macs: set[str], mtu: int | None = MTU_FRAME) -> tuple[dict, pd.DataFrame]:
+def exact_counts(pcap: str, macs: set[str], mtu: int | None = MTU_FRAME,
+                 windows: set[tuple[str, float]] | None = None) -> tuple[dict, pd.DataFrame]:
     """Per-packet recount (TCP/UDP/ICMP over IPv4/IPv6). Returns totals and per-window table.
+
+    windows: optional set of (device_mac, window_start) to count. Pass the windows of the CSV so a table built
+    with --drop-partial is compared with the same windows of the capture. None counts every packet.
 
     Oversized TCP frames are split with the plain per-frame function, independently of the vectorised code the
     extractor uses, so the two must agree. mtu = 0 or None counts frames as captured.
@@ -84,12 +88,12 @@ def exact_counts(pcap: str, macs: set[str], mtu: int | None = MTU_FRAME) -> tupl
             w = int(t // WINDOW_S)
             pieces = segment_sizes(size, mtu) if (proto == 6 and mtu) else [size]
             for mac in (src, dst):
-                if mac in macs:
+                if mac in macs and (windows is None or (mac, float(w * WINDOW_S)) in windows):
                     tot[mac]["packets"] += len(pieces)
                     tot[mac]["max_frame"] = max(tot[mac]["max_frame"], size)
                     win[(mac, w)]["sizes"].extend(pieces)
                     win[(mac, w)]["times"].extend([t] * len(pieces))
-            if src in macs:
+            if src in macs and (windows is None or (src, float(w * WINDOW_S)) in windows):
                 tot[src]["sent_bytes"] += sum(pieces)
     rows = []
     for (mac, w), d in win.items():
@@ -104,7 +108,8 @@ def exact_counts(pcap: str, macs: set[str], mtu: int | None = MTU_FRAME) -> tupl
 
 def cross_check(pcap: str, df: pd.DataFrame, mtu: int | None = MTU_FRAME) -> tuple[list[str], dict]:
     macs = set(df["device_mac"])
-    exact_tot, exact_win = exact_counts(pcap, macs, mtu)
+    windows = set(zip(df["device_mac"], df["window_start"].astype(float)))
+    exact_tot, exact_win = exact_counts(pcap, macs, mtu, windows)
     errs, info = [], {}
     for mac in sorted(macs):
         g = df[df["device_mac"] == mac]
