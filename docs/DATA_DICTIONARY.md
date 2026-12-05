@@ -25,7 +25,7 @@ Windows with no traffic are still emitted (all rates/counts/sizes/activity = 0),
 | std_inter_arrival | float | yes | Population std of those gaps (ms) |
 | traffic_spike_flag | 0/1 | yes | 1 if packet_rate_10s > max(3 x baseline mean, baseline mean + 3 x baseline std); 0 during LEARNING |
 | unusual_port_flag | 0/1 | yes | 1 if the device sent traffic in the window to a destination port outside its baseline whitelist; 0 during LEARNING |
-| failed_conn_count | int | yes | TCP connections initiated in the **last 60 s** (this + previous 5 windows) with SYN but no SYN-ACK |
+| failed_conn_count | int | yes | TCP connections initiated in the **last 60 s** (this + previous 5 windows) with SYN but no SYN-ACK. A SYN and its retransmissions (same 5-tuple, within 64 s) count as one attempt |
 
 ## baseline JSON (per device) - for Student 2 (FR-04 / FR-06)
 
@@ -81,3 +81,27 @@ writes. Captures are kept apart by name, so the two synthetic captures (same tim
 Packet counts, `bytes_sent_rate`, `mean_packet_size`, `std_packet_size` and the inter-arrival values refer to **link-sized frames**: a TCP frame
 larger than `--mtu` (default 1514 bytes) is split into the frames a normal Ethernet link would carry (see `resegment.py`), because segmentation
 offload on the capture interface merges them. With `--mtu 0` frames are used exactly as captured.
+
+## TCP endings (checked in Week 11, `tests/test_tcp_endings.py`)
+| Case | connection_count | failed_conn_count |
+|---|---|---|
+| Normal session closed with FIN | 1 | 0 |
+| Session closed with RST (from the server or the device) after the handshake | 1 | 0 |
+| SYN answered by RST (closed port) | 1 | 1 |
+| SYN with no answer, retried at 1, 3, 7, 15, 31 s | 1 | 1 (was 3 before Week 11: the 10 s timeout cut the retries into 3 flow pieces) |
+| SYN retried, answered on a later retry | 1 | 0 |
+| Session longer than 10 s (cut into pieces by the active timeout) | 1 | 0 |
+| RST with no SYN (session that started before the capture) | 0 | 0 |
+| Same 5-tuple reused within 10 s after FIN | 1 (should be 2) | 0 |
+
+The last row is a known limit: NFStream keeps one flow while packets on the same 5-tuple are less than 10 s apart.
+Linux keeps a closed client port in TIME_WAIT for 60 s, so normal devices do not reuse it that fast.
+
+## Speed (Week 11, synthetic capture with the attack scenario, Linux container)
+| Capture | pcap size | rows | extract | validate |
+|---|---|---|---|---|
+| 12 min | 19.4 MB | 216 | 2.3 s | - |
+| 60 min | 26.6 MB | 1,080 | 4.7 s | 7.4 s |
+
+About 12 s for one hour of traffic from 3 devices (peak memory about 270 MB), so speed is not a limit for the demo.
+Windows with Npcap is slower and some nfstream tests can hang there; run large captures in WSL.
