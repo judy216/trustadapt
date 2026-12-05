@@ -8,6 +8,15 @@ university or any network the team does not own. Captures keep **headers only** 
 | 1 | normal_20261119_024550.pcap | 2026-11-19 02:45:50 | normal | 720 s (72 windows) | cam-01, therm-01, sensor-01 | - | not recorded | PASS (ta-validate, code commit <3542485>); frame-size warning expected, see notes | baseline source; re-processed with the Week 10 code (commit <3542485>); offload merged TCP frames (largest frame 7,066 B), corrected by re-segmentation (--mtu 1514) |
 | 2 | attack_20261119_030826.pcap | 2026-11-19 03:08:26 | attack | 730 s (73 windows) | same | flood @430 s, scan @530 s, exfil @640 s (offsets read from the CSV) | not recorded | PASS (ta-validate, code commit <3542485>); frame-size warning expected, see notes | uses the baseline from the normal capture; re-processed with the Week 10 code (commit <3542485>); offload merged TCP frames (largest frame 31,922 B), corrected by re-segmentation (--mtu 1514) |
 
+## Checking that data/processed/ comes from these pcaps (bug B4)
+The pcaps stay out of the repository. Whoever has them can confirm that the committed CSV / JSON files come from
+them and from the current code:
+```bash
+python -m trustadapt.features.reproduce data/raw/normal_20261119_024550.pcap data/raw/attack_20261119_030826.pcap
+```
+It prints the SHA-256 and packet count of each pcap (copy them into the table above) and PASS if the regenerated
+features, ports and baseline files match the committed ones.
+
 ## Scenario timeline for the attack capture (720 s)
 | Offset | Action (second terminal) | Expected feature reaction on cam-01 |
 |---|---|---|

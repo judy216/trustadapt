@@ -27,4 +27,4 @@ fixes below are tested on synthetic traffic and must be applied by re-running th
 
 ## Still open
 - Offloading itself can be switched off before the capture for exact frame timing (`ethtool -K ... tso off gso off gro off`); untested.
-- TCP reset and teardown handling, speed on large captures, and the raw NFStream flows of a real capture are still unchecked.
+- TCP reset and teardown handling and speed were checked on synthetic captures in Week 11 (`DATA_DICTIONARY.md`, TCP endings and Speed). The raw NFStream flows of a real capture are still unchecked until the pcaps are re-run (bug B4).

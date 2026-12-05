@@ -108,7 +108,35 @@ def prepare_flows(flows: pd.DataFrame) -> pd.DataFrame:
     f["initiated"] = np.where(is_tcp, f["src2dst_syn_packets"] > 0, ~continuation)
     # Failed connection (spec): SYN seen, no SYN-ACK back
     f["failed"] = is_tcp & (f["src2dst_syn_packets"] > 0) & (f["dst2src_syn_packets"] == 0)
+    _merge_syn_retransmits(f, key)
     return f
+
+
+SYN_RETX_GAP_MS = 64_000   # Linux gives up a SYN after ~63 s (retries at 1, 3, 7, 15, 31 s)
+
+
+def _merge_syn_retransmits(f: pd.DataFrame, key: list[str]) -> None:
+    """Count an unanswered SYN and its retransmissions as one connection attempt (Week 11).
+
+    The 10 s idle / active timeout cuts the retries of one attempt into several flow pieces (retries at 1, 3, 7,
+    15, 31 s), and each piece carries a SYN, so one unreachable host showed up as 3 connections and 3 failures.
+    A SYN piece on the same 5-tuple that starts at most SYN_RETX_GAP_MS after an earlier unanswered SYN piece is
+    a retry of that attempt: it is not a new connection. The attempt fails only if no piece got a SYN-ACK; the
+    count stays on the window of the first SYN. Changes `initiated` and `failed` in place.
+    """
+    syn = (f["protocol"] == 6) & (f["src2dst_syn_packets"] > 0)
+    if not syn.any():
+        return
+    s = f[syn].sort_values("bidirectional_first_seen_ms", kind="stable")
+    answered = s["dst2src_syn_packets"] > 0
+    prev_unanswered = ~answered.groupby([s[k] for k in key]).shift(1, fill_value=True)
+    prev_end = s.groupby(key)["bidirectional_last_seen_ms"].shift(1)
+    retry = prev_unanswered & ((s["bidirectional_first_seen_ms"] - prev_end) <= SYN_RETX_GAP_MS)
+    attempt = (~retry).cumsum()                                   # one id per attempt (ids are global, so keys never mix)
+    attempt_answered = answered.groupby(attempt).transform("any")
+    first = ~retry
+    f.loc[s.index, "initiated"] = first.to_numpy()
+    f.loc[s.index, "failed"] = (first & ~attempt_answered).to_numpy()
 
 
 def _packet_table(f: pd.DataFrame, mtu: int | None = MTU_FRAME) -> pd.DataFrame:
