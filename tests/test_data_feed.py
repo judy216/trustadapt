@@ -120,3 +120,36 @@ def test_pipeline_json_and_profile_agree_after_floor():
         for i, f in enumerate(FEATURES):
             assert abs(js["ml_mean"][f] - prof.mean[i]) < 1e-9, f
             assert abs(max(js["ml_std"][f], std_floor(f, js["ml_mean"][f])) - prof.std[i]) < 1e-9, f
+
+
+# ---- B4: regenerate data/processed from the pcaps and compare --------------------------------------------
+def test_reproduce_pass_and_fail(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from trustadapt.features.reproduce import pcap_info, reproduce
+
+    synth.write_devices_csv(tmp_path / "devices.csv")
+    for kind in ("normal", "attack"):
+        b = synth.Builder(1 if kind == "normal" else 2)
+        b.normal()
+        if kind == "attack":
+            b.attack()
+        b.write(tmp_path / f"{kind}_1.pcap")
+    proc = tmp_path / "processed"
+    proc.mkdir()
+    dev = str(tmp_path / "devices.csv")
+    run = [sys.executable, "-m", "trustadapt.features.extract"]
+    subprocess.run(run + [str(tmp_path / "normal_1.pcap"), "-o", str(proc / "normal_1_features.csv"), "--devices", dev], check=True)
+    subprocess.run(run + [str(tmp_path / "attack_1.pcap"), "-o", str(proc / "attack_1_features.csv"), "--devices", dev,
+                          "--baseline-from", str(proc / "normal_1_baseline.json")], check=True)
+
+    assert reproduce(tmp_path / "normal_1.pcap", tmp_path / "attack_1.pcap", proc, dev) == []
+    assert pcap_info(tmp_path / "normal_1.pcap")["packets"] > 0
+
+    f = proc / "attack_1_features.csv"                      # tamper with one committed value
+    df = pd.read_csv(f, keep_default_na=False, na_values=[])
+    df.loc[5, "packet_rate_10s"] += 1
+    df.to_csv(f, index=False)
+    errs = reproduce(tmp_path / "normal_1.pcap", tmp_path / "attack_1.pcap", proc, dev)
+    assert len(errs) == 1 and "attack_1_features.csv" in errs[0]
