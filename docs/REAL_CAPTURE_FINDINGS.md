@@ -27,4 +27,21 @@ fixes below are tested on synthetic traffic and must be applied by re-running th
 
 ## Still open
 - Offloading itself can be switched off before the capture for exact frame timing (`ethtool -K ... tso off gso off gro off`); untested.
-- TCP reset and teardown handling and speed were checked on synthetic captures in Week 11 (`DATA_DICTIONARY.md`, TCP endings and Speed). The raw NFStream flows of a real capture are still unchecked until the pcaps are re-run (bug B4).
+- TCP reset and teardown handling and speed were checked on synthetic captures in Week 11 (`DATA_DICTIONARY.md`, TCP endings and Speed). The real pcaps were re-run in Week 11 (bug B4, PASS).
+
+## Week 11: dropping the partial first / last window (`--drop-partial`), real pcaps
+The first and last window of each capture are cut by the tcpdump start / stop (2 windows per capture). Re-processed
+with `--drop-partial` (validate PASS on both) and compared with `python -m trustadapt.anomaly.evaluate`:
+
+| Week 10 detector (IF + z-score) | default (keep) | --drop-partial |
+|---|---|---|
+| attack windows found | 23/23 | 23/23 |
+| false alarms, attack capture | 5/196 | 4/190 |
+| false alarms, whole normal capture | 2/216 | 3/210 |
+| lowest Trust Score, sensor-01 (attack capture) | 88.64 | 100.00 |
+| lowest Trust Score, cam-01 (normal capture) | 90.16 | 82.82 |
+
+The partial window caused the sensor-01 drop in the attack capture, but removing it also moves the 50 LEARNING windows
+by one, and the new baseline gives cam-01 two more false alarms in the normal capture. The net change is within one
+alarm, so the default stays as it is (keep all windows): no team number changes. The flag is there for live captures.
+The Week 11 SYN-retry change (`DATA_DICTIONARY.md`, TCP endings) does not change these captures: `reproduce` gives PASS with it.

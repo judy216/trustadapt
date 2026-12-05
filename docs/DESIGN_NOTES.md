@@ -44,8 +44,8 @@ Section 10 sketch, the reason is listed here so the team can update the report c
 * Timestamps from NFStream have whole-millisecond resolution, so inter-arrival values do too (about 1 ms). The delivered
   synthetic CSVs are reproduced exactly only when pcap timestamps are truncated to milliseconds. At more than a few hundred
   packets/s (the 250 pkt/s flood) `std_inter_arrival` is therefore slightly noisy.
-* **Real-capture status.** The first real captures were analysed from their feature CSVs only (section 6). Still unchecked on real
-  traffic: TCP resets and teardown, real device timing at scale, NFStream speed on large files, and the re-processed pcaps.
+* **Real-capture status.** The first real captures were analysed from their feature CSVs only (section 6). Week 11: the re-processed pcaps were checked
+  (B4, PASS) and TCP endings and speed were tested on synthetic captures; real device timing at scale is still unchecked.
 
 ## 5. Week 10 finalization - what changed and why
 | # | Change | Reason (how it was found) | Test |
