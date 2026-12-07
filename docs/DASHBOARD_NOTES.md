@@ -78,3 +78,34 @@ The synthetic samples are not what the model was tuned on: therm-01 has 3 false 
 ## Next
 * Week 11: core UI (FR-10) on top of this; `access_levels()` when Student 3 delivers FR-07/08.
 * Week 12: `explanations()` with SHAP values (Student 3); the Explanations page already shows the penalty split.
+
+
+## Week 11: core dashboard UI (FR-10, Student 4)
+New file `ui.py` (pure pandas, tested in `tests/test_dashboard_ui.py`) decides what the pages show; the pages only lay it out.
+Levels, score ranges and access texts come from `TRUST_LEVELS` in `trust_score/engine.py`.
+
+| Where | What is new |
+|---|---|
+| Overview | Banner coloured by the worst level present; devices per level (Trusted / Suspicious / Quarantined / Blocked / Learning); one card per device, worst first (level badge, score, change in the last minute, access, anomalies, last reason); "Latest events" next to the score chart; the Week 10 table and packet-rate chart moved into expanders |
+| Device details | Level badge, access and last anomaly reason; the events of this device |
+| Alerts | New **Events** tab: trust level changes + model anomalies, newest first, CSV download; time-range filter on all three tabs |
+| Sidebar | **Reload data** (clears the cache and re-scores, for new captures from the pipeline or the store); trust level legend |
+
+Event log rule: a level change is listed when the level differs from the previous window; the first window is compared with the
+start level (score 100 = Trusted), so a drop in the very first window is listed too.
+
+### Bugs closed
+* **B9** (therm-01 dips): Isolation Forest false alarms on the synthetic sample only (3 windows, lowest 71); not on the real captures.
+* **B10** (dashboard vs engine): identical severity, score and level for all 435 windows of the real captures.
+
+### Expected result
+| Scenario | Banner | Cards (worst first) | Events |
+|---|---|---|---|
+| Synthetic - normal | All Trusted | 3 Trusted | 4 anomalies, 2 level changes (therm-01) |
+| Synthetic - attack | cam-01 Quarantined | cam-01 32, then 2 Trusted | 23 anomalies, 6 level changes |
+| Real lab - normal | All Trusted | 3 Trusted | 2 anomalies, 0 level changes |
+| Real lab - attack | cam-01 Blocked | cam-01 4, then 2 Trusted | 28 anomalies, 5 level changes |
+
+### Still open
+* Access enforcement (FR-07/08): `access_levels()` still returns None; the card shows the engine's access text. Student 3.
+* SHAP on the Explanations page (FR-09, Week 12).
