@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from trustadapt.dashboard import ui
+from trustadapt.dashboard import integrations, ui
 from trustadapt.dashboard.data import SAMPLE_SCENARIOS, build_dataset, load_real, load_sample, real_scenarios
 from trustadapt.dashboard.scoring import attach_scores, get_scores, score_features
 from trustadapt.trust_score.engine import TRUST_LEVELS
@@ -42,13 +42,18 @@ def test_cards_one_per_device_worst_first(attack):
     cards = ui.device_cards(attack)
     assert len(cards) == 3 and cards["device_mac"].is_unique
     assert cards.iloc[0]["device_mac"] == CAM                      # attacked camera on top
-    assert cards.iloc[0]["level"] == "Quarantined" and cards.iloc[0]["score"] == pytest.approx(32)
+    # Week 11 (FR-07 wired): score 32 alone is Quarantined, but cam-01 fell to 0 earlier, and Blocked stays latched
+    # until an administrator releases the device (policy rule F1), so the card shows Blocked.
+    assert cards.iloc[0]["level"] == "Blocked" and cards.iloc[0]["score"] == pytest.approx(32)
     assert (cards.iloc[1:]["level"] == "Trusted").all()
     t = get_scores(attack).table
     last = t.sort_values("window_start").groupby("device_mac").tail(1).set_index("device_mac")
-    for _, c in cards.iterrows():                                    # card = last engine record
+    acc = integrations.access_levels(attack).sort_values("window_start").groupby("device_mac").tail(1)
+    acc = acc.set_index("device_mac")
+    for _, c in cards.iterrows():          # score = last engine record; level / access = level applied by the policy
         assert c["score"] == pytest.approx(last.loc[c["device_mac"], "new_score"])
-        assert c["access"] == last.loc[c["device_mac"], "access_decision"]
+        assert c["level"] == acc.loc[c["device_mac"], "trust_level"]
+        assert c["access"] == acc.loc[c["device_mac"], "access_decision"]
 
 
 def test_network_health_and_headline(normal, attack):
@@ -56,7 +61,7 @@ def test_network_health_and_headline(normal, attack):
     assert h == {"Trusted": 3, "Suspicious": 0, "Quarantined": 0, "Blocked": 0, "Learning": 0}
     assert ui.headline(ui.device_cards(normal))[0] == "Trusted"
     level, text = ui.headline(ui.device_cards(attack))
-    assert level == "Quarantined" and "cam-01" in text
+    assert level == "Blocked" and "cam-01" in text                 # latched (F1), see the test above
 
 
 def test_level_changes_follow_the_score(attack):

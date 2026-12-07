@@ -22,3 +22,5 @@ Found by the end-to-end integration test (Week 10 integration check, run on 2026
 - Dashboard (main) run on the real normal capture: 3 devices MONITORING, 72 windows each, 0 alerts. Trust Score / access level still pending.
 - evaluate.py: attack windows 23/23, false alarms 2/216 on the whole normal capture.
 - Trust Score: normal devices stay Trusted (lowest score 88+); cam-01 in the attack capture ends Blocked.
+- Week 11 (#21, #22, #23 merged): 138 passed, 1 xfailed (known NFStream port-reuse limit).
+- Week 11, access levels wired (`dashboard/integrations.py` `access_levels()` -> `policy.access_levels_table()`): 143 passed, 1 xfailed. Real attack capture end to end: cam-01 score 4.0 -> Blocked (latched), therm-01 and sensor-01 Trusted; real normal capture: all Trusted. The status cards now show the level the policy applies, so in the synthetic attack sample cam-01 shows Blocked (latched, rule F1) although its last score (32) alone is Quarantined.

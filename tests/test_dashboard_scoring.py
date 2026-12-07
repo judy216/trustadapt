@@ -95,7 +95,9 @@ def test_integration_contract(attack):
     t = integrations.trust_scores(attack)
     for col in ("device_mac", "window_start", "new_score", "anomaly_score", "trust_level", "contributions"):
         assert col in t.columns
-    assert integrations.access_levels(attack) is None                 # Student 3 (FR-07/08)
+    acc = integrations.access_levels(attack)                          # Week 11: wired to policy/ (FR-07, #23)
+    for col in ("device_mac", "window_start", "trust_level", "access_decision", "enforced"):
+        assert col in acc.columns
     assert integrations.explanations(attack, CAM, 0.0) is None        # Student 3 (FR-09, Week 12)
 
 
