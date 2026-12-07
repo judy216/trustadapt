@@ -25,13 +25,28 @@ Windows with no traffic are still emitted (all rates/counts/sizes/activity = 0),
 | std_inter_arrival | float | yes | Population std of those gaps (ms) |
 | traffic_spike_flag | 0/1 | yes | 1 if packet_rate_10s > max(3 x baseline mean, baseline mean + 3 x baseline std); 0 during LEARNING |
 | unusual_port_flag | 0/1 | yes | 1 if the device sent traffic in the window to a destination port outside its baseline whitelist; 0 during LEARNING |
-| failed_conn_count | int | yes | TCP connections initiated in the **last 60 s** (this + previous 5 windows) with SYN but no SYN-ACK |
+| failed_conn_count | int | yes | TCP connections initiated in the **last 60 s** (this + previous 5 windows) with SYN but no SYN-ACK. A SYN and its retransmissions (same 5-tuple, within 64 s) count as one attempt |
 
 ## baseline JSON (per device) - for Student 2 (FR-04 / FR-06)
 
 `complete`, `windows_used` (50), `mean_packet_rate`, `std_packet_rate`, `spike_threshold` (the packet rate above which the spike
 flag fires), `port_whitelist`, `known_destinations` (peers the device sent traffic to in the 50 baseline windows only, including sessions already open when the capture started), `ml_mean` and `ml_std` (mean / population std of the 12 ML values over the baseline windows).
 Features with `ml_std == 0` (e.g. new_destination_count) need the zero-std rule from the Trust Score design.
+
+**Two baseline formats (bug B8, checked in Week 11).** The system has two baseline files and both are correct:
+
+| | Pipeline JSON (`<stem>_baseline.json`) | Detector profile (`BaselineProfile.save`, one file per device) |
+|---|---|---|
+| Written by | `features/extract.py` | `baseline/baseline_profile.py` |
+| Layout | `ml_mean` / `ml_std` as `{feature: value}` | `mean` / `std` as 12-value arrays in `ML_FEATURES` order, plus thresholds and the model file |
+| Mean | same 50 windows, identical values | same |
+| Std | raw population std (can be 0) | floored: `max(ABS_FLOOR[f], 5% x abs(mean))` |
+| Used for | flags (`spike_threshold`, whitelist), dashboard charts | detector z-scores and Trust Score |
+
+To get the profile's std from the pipeline JSON, apply the same floor: `dashboard.contract.std_floor(feature, mean)`.
+On the real normal capture the means match exactly and the floored stds match for all 3 devices x 12 features.
+Before Week 11 the dashboard applied only the absolute floor, so for cam-01 `std_packet_size` it divided by 14.7 instead
+of 27.8 and showed a z-score about 1.9x larger than the detector's.
 
 ## Units and conventions
 * Sizes are **link-layer frame lengths** (same as Wireshark `frame.len`). Not payload size.
@@ -56,11 +71,37 @@ The feature table names only the busiest flow, so use this file when every port 
 
 ## SQLite table `feature_vectors` (optional, `--db`)
 The 20 columns of the feature table in the same order and names. Types: `window_start` REAL, text columns TEXT, counts and flags
-INTEGER, rates/sizes REAL. Primary key `(device_mac, window_start)`; writing a window again replaces its row. The file is opened in WAL
-mode so another process can read while the pipeline writes. Proposal for the shared store; confirm with Integration & Docs.
-Captures made at different times never collide. The two synthetic captures use the same timestamps, so loading the second one replaces the first.
+INTEGER, rates/sizes REAL. Week 11: an extra first column `capture` (TEXT, the file stem, e.g. `attack_20261119_030826`);
+primary key `(capture, device_mac, window_start)`; writing a window again replaces its row. A Week 10 file without the column is
+upgraded on first use (old rows get `capture = ''`). The file is opened in WAL mode so another process can read while the pipeline
+writes. Captures are kept apart by name, so the two synthetic captures (same timestamps) no longer overwrite each other.
+`read_feature_vectors(db, capture=..., since=...)` returns the 20 CSV columns only, in the CSV order.
 
 ## Frame sizes and packet counts
 Packet counts, `bytes_sent_rate`, `mean_packet_size`, `std_packet_size` and the inter-arrival values refer to **link-sized frames**: a TCP frame
 larger than `--mtu` (default 1514 bytes) is split into the frames a normal Ethernet link would carry (see `resegment.py`), because segmentation
 offload on the capture interface merges them. With `--mtu 0` frames are used exactly as captured.
+
+## TCP endings (checked in Week 11, `tests/test_tcp_endings.py`)
+| Case | connection_count | failed_conn_count |
+|---|---|---|
+| Normal session closed with FIN | 1 | 0 |
+| Session closed with RST (from the server or the device) after the handshake | 1 | 0 |
+| SYN answered by RST (closed port) | 1 | 1 |
+| SYN with no answer, retried at 1, 3, 7, 15, 31 s | 1 | 1 (was 3 before Week 11: the 10 s timeout cut the retries into 3 flow pieces) |
+| SYN retried, answered on a later retry | 1 | 0 |
+| Session longer than 10 s (cut into pieces by the active timeout) | 1 | 0 |
+| RST with no SYN (session that started before the capture) | 0 | 0 |
+| Same 5-tuple reused within 10 s after FIN | 1 (should be 2) | 0 |
+
+The last row is a known limit: NFStream keeps one flow while packets on the same 5-tuple are less than 10 s apart.
+Linux keeps a closed client port in TIME_WAIT for 60 s, so normal devices do not reuse it that fast.
+
+## Speed (Week 11, synthetic capture with the attack scenario, Linux container)
+| Capture | pcap size | rows | extract | validate |
+|---|---|---|---|---|
+| 12 min | 19.4 MB | 216 | 2.3 s | - |
+| 60 min | 26.6 MB | 1,080 | 4.7 s | 7.4 s |
+
+About 12 s for one hour of traffic from 3 devices (peak memory about 270 MB), so speed is not a limit for the demo.
+Windows with Npcap is slower and some nfstream tests can hang there; run large captures in WSL.
