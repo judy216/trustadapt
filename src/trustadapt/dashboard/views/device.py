@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from trustadapt.dashboard import integrations
+from trustadapt.dashboard import integrations, ui
 from trustadapt.dashboard.contract import ML_FEATURES, label
 from trustadapt.dashboard.data import alerts, device_status
 from trustadapt.dashboard.views.common import device_picker, require_dataset, score_chart
@@ -29,6 +29,26 @@ if mine is not None and mine["new_score"].notna().any():
     c5.metric("Trust score", f"{cur['new_score']:.0f}", cur["trust_level"], delta_color="off")
 else:
     c5.metric("Trust score", "-", "no baseline", delta_color="off")
+
+# FR-10 core UI (Week 11): current level, access and what happened to this device
+card = ui.device_cards(ds).set_index("device_mac").loc[mac]
+with st.container(border=True):
+    left, right = st.columns([1, 2])
+    left.markdown(ui.level_badge(card["level"]))
+    if card["access"]:
+        left.caption(f"Access: {card['access']}")
+    if card["last_why"]:
+        right.markdown(f"**Last anomaly** {card['last_anomaly']:%H:%M:%S}  \n{card['last_why']}")
+    else:
+        right.caption("No model anomaly for this device in this capture.")
+dev_events = ui.events(ds, devices=[card["device_name"]])
+if not dev_events.empty:
+    with st.expander(f"Events for this device ({len(dev_events)})", expanded=True):
+        st.dataframe(dev_events[["time", "event", "detail", "score", "trust_level", "why"]], hide_index=True,
+                     column_config={"time": st.column_config.DatetimeColumn("Time", format="HH:mm:ss"),
+                                    "event": "Event", "detail": "Detail",
+                                    "score": st.column_config.NumberColumn("Score after", format="%.0f"),
+                                    "trust_level": "Level", "why": st.column_config.TextColumn("Why (points lost)", width="large")})
 
 if base:
     with st.expander("Baseline profile (FR-04)"):
