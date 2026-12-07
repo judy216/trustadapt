@@ -1,4 +1,3 @@
-import pandas as pd
 import streamlit as st
 
 from trustadapt.dashboard import integrations, ui
@@ -10,9 +9,12 @@ st.header("Alerts")
 
 names = sorted(ds.features["device_name"].unique())
 pick = st.multiselect("Devices", names, default=names)
-times = sorted(ds.features["time"].unique())
-start, end = st.select_slider("Time range", options=times, value=(times[0], times[-1]),
-                              format_func=lambda t: f"{pd.Timestamp(t):%H:%M:%S}")
+# Options are plain window numbers (seconds); tz-aware timestamps as options were shown in the wrong order.
+clock = {int(w): t for w, t in zip(ds.features["window_start"], ds.features["time"])}
+wins = sorted(clock)
+w0, w1 = st.select_slider("Time range", options=wins, value=(wins[0], wins[-1]),
+                          format_func=lambda w: f"{clock[w]:%H:%M:%S}")
+start, end = clock[w0], clock[w1]
 events_tab, model_tab, rule_tab = st.tabs(["Events", "Model anomalies (FR-05)", "Rule-based (flags)"])
 
 with events_tab:

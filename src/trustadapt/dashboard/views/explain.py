@@ -3,6 +3,7 @@ import streamlit as st
 
 from trustadapt.dashboard import integrations
 from trustadapt.dashboard.contract import ML_FEATURES, label, std_floor
+from trustadapt.dashboard import ui
 from trustadapt.dashboard.views.common import device_picker, pending, require_dataset
 
 ds = require_dataset()
@@ -36,8 +37,10 @@ if sc is not None:
 penalty = rec["contributions"] if rec is not None else {}
 if rec is not None:
     m1, m2, m3 = st.columns(3)
-    m1.metric("Trust score after this window", f"{rec['new_score']:.0f}", rec["trust_level"], delta_color="off")
-    m2.metric("Anomaly severity", f"{rec['anomaly_score']:.2f}", "anomalous" if rec["anomalous"] else "normal", delta_color="off")
+    m1.metric("Trust score after this window", f"{rec['new_score']:.0f}")
+    m1.markdown(ui.level_badge(rec["trust_level"]))
+    m2.metric("Anomaly severity", f"{rec['anomaly_score']:.2f}")
+    m2.markdown(":red[**anomalous**]" if rec["anomalous"] else ":green[**normal**]")
     m3.metric("Points lost", f"{rec['penalty']:.1f}")
 
 rows = []
