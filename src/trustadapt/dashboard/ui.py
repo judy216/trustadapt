@@ -75,6 +75,15 @@ def device_cards(ds: Dataset) -> pd.DataFrame:
                 card["trend"] = float(cur["new_score"] - scored["new_score"].iloc[-1 - TREND_WINDOWS])
         rows.append(card)
     out = pd.DataFrame(rows)
+    # FR-07 (Week 11): show the level that APPLIES after the policy rules (e.g. Blocked stays latched), not only the
+    # level the score alone gives. Devices without a score keep their Learning / No baseline label.
+    from .integrations import access_levels      # local import: integrations imports scoring, like this module
+    acc = access_levels(ds)
+    if acc is not None and len(out):
+        last = acc.sort_values("window_start").groupby("device_mac").tail(1).set_index("device_mac")
+        has = out["device_mac"].isin(last.index) & out["score"].notna()
+        out.loc[has, "level"] = out.loc[has, "device_mac"].map(last["trust_level"])
+        out.loc[has, "access"] = out.loc[has, "device_mac"].map(last["access_decision"])
     return out.sort_values(["score", "device_name"], na_position="last").reset_index(drop=True)
 
 

@@ -4,7 +4,7 @@ import streamlit as st
 
 from trustadapt.dashboard import integrations, ui
 from trustadapt.dashboard.data import device_summary
-from trustadapt.dashboard.views.common import pending, require_dataset, score_chart
+from trustadapt.dashboard.views.common import require_dataset, score_chart
 
 ds = require_dataset()
 st.header("Overview")
@@ -46,8 +46,9 @@ for i in range(0, len(cards), per_row):
             if c["last_why"]:
                 st.caption(f"Last anomaly {c['last_anomaly']:%H:%M:%S}: {c['last_why']}")
 
-if integrations.access_levels(ds) is None:
-    pending("Access enforcement (FR-07/08) - the access shown is the engine's level text", "Student 3")
+if integrations.access_levels(ds) is not None:
+    st.caption("Access levels follow the FR-07 policy (Blocked stays until an administrator releases the device). "
+               "Network enforcement (FR-08) is not active yet.")
 
 # ---- 4. Score over time + latest events
 if scores is not None:
