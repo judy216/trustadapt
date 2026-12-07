@@ -1,4 +1,4 @@
-"""TrustAdapt dashboard - entry point (Student 4, Week 9 skeleton).
+"""TrustAdapt dashboard - entry point (Student 4; Week 9 skeleton, Week 11 core UI FR-10).
 
 Run from the repo root:  streamlit run src/trustadapt/dashboard/app.py
 The sidebar picks the data source; the loaded Dataset is shared with every page via st.session_state.
@@ -18,6 +18,7 @@ if SRC not in sys.path:
 from trustadapt.dashboard.data import (SAMPLE_SCENARIOS, DataError, build_dataset, load_real, load_sample,  # noqa: E402
                                        real_scenarios)
 from trustadapt.dashboard.scoring import attach_scores  # noqa: E402
+from trustadapt.dashboard.ui import level_legend  # noqa: E402
 
 st.set_page_config(page_title="TrustAdapt", page_icon=":material/shield:", layout="wide")
 
@@ -62,6 +63,16 @@ with st.sidebar:
         st.error(str(e))
     except Exception as e:  # malformed file: show it instead of a stack trace
         st.error(f"Could not read the files: {e}")
+
+    # FR-10 (Week 11): reload new captures written to data/processed or the SQLite store by the pipeline
+    if st.button("Reload data", icon=":material/refresh:", width="stretch",
+                 help="Read the captures again (new windows from the monitoring pipeline) and re-score them."):
+        st.cache_data.clear()
+        st.rerun()
+    with st.expander("Trust levels"):
+        for _, row in level_legend().iterrows():
+            st.markdown(f"<span style='color:{row['colour']}'>&#9632;</span> **{row['level']}** {row['score']}  \n"
+                        f"<small>{row['access']}</small>", unsafe_allow_html=True)
 
 st.session_state["ds"] = ds
 
