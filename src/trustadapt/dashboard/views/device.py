@@ -16,19 +16,20 @@ last = g.iloc[-1]
 
 scores = integrations.trust_scores(ds)
 mine = scores[scores["device_mac"] == mac] if scores is not None else None
-c1, c2, c3, c4, c5 = st.columns(5)
-c1.metric("Status", device_status(ds, mac))
-c2.metric("Packet rate (last window)", f"{last['packet_rate_10s']:.1f} pkt/s",
+st.caption(f"Status: **{device_status(ds, mac)}** · Protocol (dominant flow): "
+           f"**{last['app_protocol'] or '-'} / {last['protocol_type'] or '-'}**")
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Packet rate (last window)", f"{last['packet_rate_10s']:.1f} pkt/s",
           delta=(f"{last['packet_rate_10s'] - base['mean_packet_rate']:+.1f} vs baseline"
                  if "mean_packet_rate" in base else None),
           delta_color="inverse")
-c3.metric("Protocol (dominant flow)", f"{last['app_protocol'] or '-'} / {last['protocol_type'] or '-'}")
-c4.metric("Alert windows", int((alerts(ds)["device_mac"] == mac).sum()))
+c2.metric("Alert windows", int((alerts(ds)["device_mac"] == mac).sum()))
+c3.metric("Model anomalies", int(mine["anomalous"].sum()) if mine is not None else 0)
 if mine is not None and mine["new_score"].notna().any():
     cur = mine.sort_values("window_start").iloc[-1]
-    c5.metric("Trust score", f"{cur['new_score']:.0f}", cur["trust_level"], delta_color="off")
+    c4.metric("Trust score", f"{cur['new_score']:.0f}")
 else:
-    c5.metric("Trust score", "-", "no baseline", delta_color="off")
+    c4.metric("Trust score", "-", help="No baseline yet")
 
 # FR-10 core UI (Week 11): current level, access and what happened to this device
 card = ui.device_cards(ds).set_index("device_mac").loc[mac]

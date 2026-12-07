@@ -35,7 +35,8 @@ for i in range(0, len(cards), per_row):
             st.markdown(ui.level_badge(c["level"]))
             if pd.notna(c["score"]):
                 st.metric("Trust score", f"{c['score']:.0f}",
-                          delta=None if pd.isna(c["trend"]) else f"{c['trend']:+.1f} in the last minute")
+                          delta=None if pd.isna(c["trend"]) or abs(c["trend"]) < 0.05
+                          else f"{c['trend']:+.1f} in the last minute")
                 st.progress(int(round(c["score"])) / 100)
                 st.caption(f"Access: {c['access']}")
             else:
