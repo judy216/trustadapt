@@ -98,7 +98,11 @@ def test_integration_contract(attack):
     acc = integrations.access_levels(attack)                          # Week 11: wired to policy/ (FR-07, #23)
     for col in ("device_mac", "window_start", "trust_level", "access_decision", "enforced"):
         assert col in acc.columns
-    assert integrations.explanations(attack, CAM, 0.0) is None        # Student 3 (FR-09, Week 12)
+    # Week 12: FR-09 explanations, one per scored window; None for a window that is not in the capture
+    t = t[(t.device_mac == CAM) & t.anomalous]
+    e = integrations.explanations(attack, CAM, float(t["window_start"].iloc[0]))
+    assert e is not None and e.anomalous and e.reasons
+    assert integrations.explanations(attack, CAM, 0.0) is None
 
 
 @pytest.mark.parametrize("page", PAGES)
