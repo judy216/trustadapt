@@ -77,6 +77,24 @@ upgraded on first use (old rows get `capture = ''`). The file is opened in WAL m
 writes. Captures are kept apart by name, so the two synthetic captures (same timestamps) no longer overwrite each other.
 `read_feature_vectors(db, capture=..., since=...)` returns the 20 CSV columns only, in the CSV order.
 
+## SQLite table `explanations` (FR-09, Week 12)
+Written by `store/explanations.py` (same SQLite file as `feature_vectors`, which is not changed). One row per capture x device x
+scored window; primary key `(capture, device_mac, window_start)`; writing a window again replaces its row.
+
+| Column | Type | Definition |
+|---|---|---|
+| capture | TEXT | Capture name, as in `feature_vectors` |
+| device_mac | TEXT | Device MAC, lower-case |
+| window_start | REAL | Start of the 10 s window, epoch seconds |
+| timestamp | TEXT | `window_start` as ISO 8601 UTC |
+| old_score, new_score | REAL | Trust Score before and after the window (engine) |
+| trust_level, access_decision | TEXT | Level of the new score and its access sentence (engine) |
+| penalty | REAL | Points lost in the window (0 for a normal window) |
+| method | TEXT | `shap` / `zscore` / `none`: how the points were split (`XAI_WEEK12.md` section 1) |
+| penalty_split | TEXT (JSON) | {feature: points lost}; adds up to `penalty` |
+| shap_values | TEXT (JSON) | {feature: SHAP value} for all 12 ML features, in path-length units |
+| text | TEXT | The explanation shown on the dashboard: headline, up to 3 reasons, access line |
+
 ## Frame sizes and packet counts
 Packet counts, `bytes_sent_rate`, `mean_packet_size`, `std_packet_size` and the inter-arrival values refer to **link-sized frames**: a TCP frame
 larger than `--mtu` (default 1514 bytes) is split into the frames a normal Ethernet link would carry (see `resegment.py`), because segmentation

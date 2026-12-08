@@ -6,13 +6,13 @@
 
 | Role | Task | Code | Tests | Result |
 |---|---|---|---|---|
-| Student 3 | Implement SHAP explanations (FR-09) | `explain/explanation.py` | `tests/test_explanation.py` (23) | Done |
+| Student 3 | Implement SHAP explanations (FR-09) | `explain/explanation.py`, `store/explanations.py` | `tests/test_explanation.py` (23), `tests/test_store_explanations.py` (4) | Done |
 | Student 4 | Display explanations in dashboard | `dashboard/scoring.py`, `integrations.py`, `views/explain.py` | `tests/test_dashboard_explain.py` (6) | Done |
 | Student 1 | Validate feature values behind explanations | `explain/validate.py` (V1-V9) | `tests/test_explain_validation.py` | 9/9 PASS or N/A |
 | Student 2 | Validate score-to-explanation mapping | `explain/validate.py` (M1-M10) | `tests/test_explain_validation.py` (17 in total) | 10/10 PASS |
 | Student 5 | Review explanation clarity (NFR-04) | `explain/clarity.py` | `tests/test_clarity.py` (9) | 8/8 rules, 100% of windows |
 
-Full test suite: **209 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 55 new tests are listed above; no
+Full test suite: **213 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 59 new tests are listed above; no
 existing test changed except `test_integration_contract`, which asserted that `explanations()` returns None.
 
 ## 1. How an explanation is built (Student 3, FR-09)
@@ -49,6 +49,16 @@ largest-remainder rounding, so they add up to the penalty to 0.01.
 **Text rules.** Plain feature names (Data sent, Time between packets, ...), units on every number, comparison with the
 device's own normal ("41x its normal 2.1 KB/s", "39% below its normal"), at most 3 reasons, the new score, level and
 access. When the score is already at 0, the text says so instead of "score 0 -> 0".
+
+**Saved as well as displayed (FR-09 acceptance: "Every score change has a saved and displayed text explanation").**
+`store/explanations.py` writes one row per scored window to the table `explanations` of the shared SQLite store, with the
+columns the report's data-store table lists (device_mac, timestamp, penalty split, SHAP values, text) plus capture,
+window_start, old and new score, level, access, penalty and method. Writing a window again replaces its row.
+`tests/test_store_explanations.py` checks, window by window, that the saved text, points and level are exactly what the
+dashboard displays. On the real attack capture: 219 rows saved, 28 of them with points lost.
+
+    python -m trustadapt.store.explanations data/processed/attack_20261119_030826_features.csv \
+        --normal data/processed/normal_20261119_024550_features.csv --db data/trustadapt.db
 
 ## 2. Examples from the real attack capture (`attack_20261119_030826`)
 
@@ -133,9 +143,9 @@ All 19 checks (V1-V9, M1-M10) have such a test, and the matching check reports F
 
 ## 6. Clarity review (Student 5, NFR-04)
 
-NFR-04 asks for explanations a non-specialist administrator can understand (the same requirement `policy/levels.py` cites
-for the level meanings). The review has two parts: rules checked automatically on every window, and a short review by
-people (section 6.4).
+NFR-04 (report, section 3.3.2): *Explainability - explanations are understandable to a non-ML specialist*; measured by
+*user evaluation through a short questionnaire*. The review has two parts: rules checked automatically on every window
+(sections 6.1-6.3), and the questionnaire itself (section 6.4), which is the measure NFR-04 names.
 
 ### 6.1 Rules (`python -m trustadapt.explain.clarity`)
 
@@ -183,8 +193,8 @@ Still open (no code change this week):
 
 ### 6.4 Review by people (to be filled in)
 
-Show the three examples of section 2 plus one recovery window ("cam-01 behaved like its own normal ... went up by 2 points")
-to at least three readers who did not build the system (for example one teammate from another role, one student outside
+The questionnaire is `docs/Clarity_Review_Form.docx` (one page): the three examples of section 2 plus one recovery window
+("cam-01 behaved like its own normal ... went up by 2 points"). Give it to at least three readers who did not build the system (for example one teammate from another role, one student outside
 the team and the supervisor). Score 1 (disagree) to 5 (agree).
 
 | # | Question | Reader 1 | Reader 2 | Reader 3 |
@@ -202,7 +212,7 @@ scores 3 or lower.
 
 | Check | Result |
 |---|---|
-| Full suite on `feature/xai-week12` | 209 passed, 1 xfailed (known NFStream port-reuse limit) |
+| Full suite on `feature/xai-week12` | 213 passed, 1 xfailed (known NFStream port-reuse limit) |
 | Week 11 end-to-end test (`tests/test_e2e_week11.py`) | 11/11 passed, unchanged |
 | B10 (dashboard = `evaluate.py`) | Still passes: severity, score and level identical window by window |
 | `python -m trustadapt.explain.validate` | Exit code 0 on the 4 captures (867 windows) |
@@ -225,8 +235,10 @@ subprocess, so it needs `pip install -e .` (README setup). Without it, that one 
 
 ```
 pip install -r requirements.txt && pip install -e .
-pytest -q                                          # 209 passed, 1 xfailed
+pytest -q                                          # 213 passed, 1 xfailed
 python -m trustadapt.explain.validate              # Student 1 + 2 checks on the lab captures
 python -m trustadapt.explain.clarity               # Student 5 clarity rules + Week 11 comparison
+python -m trustadapt.store.explanations data/processed/attack_20261119_030826_features.csv \
+    --normal data/processed/normal_20261119_024550_features.csv --db data/trustadapt.db   # save explanations (FR-09)
 streamlit run src/trustadapt/dashboard/app.py      # Explanations page
 ```
