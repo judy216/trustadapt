@@ -1,8 +1,7 @@
 # Week 12 - Explainable AI for the Trust Score (FR-09)
 
 **Task:** Implement Explainable AI (XAI) feature for trust score reasoning
-**Owner:** Fatimah Alruthea - all five Week 12 roles (Students 1-5)
-**Date:** 2026-12-08
+**Owner:** Students 1-5 (Week 12 roles)
 **Branch:** `feature/xai-week12`, based on `main` after PR #25 (commit `34eb58b`)
 
 | Role | Task | Code | Tests | Result |
