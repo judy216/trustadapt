@@ -168,3 +168,27 @@ def test_m9_m10_catch_wrong_order_and_headline(synth):
                                                 else "Blocked")
     out = _mapping(synth, exps)
     assert _status(out, "M9") == "FAIL" and _status(out, "M10") == "FAIL"
+
+
+def test_v9_catches_a_spike_flag_that_does_not_match_the_threshold(synth):
+    res, raw, normal, base = synth
+    e = next(iter(res.explanations.values()))
+    mac = next(k for k in base if k.lower() == e.device_mac)
+    base2 = {**base, mac: {**base[mac], "spike_threshold": 0.0}}     # every window with traffic is now a spike
+    assert _status(check_feature_values(list(res.explanations.values()), raw, normal, base2), "V9") == "FAIL"
+
+
+def test_m3_catches_a_wrong_score_change(synth):
+    res = synth[0]
+    t = res.table.copy()
+    i = t.index[t["anomalous"]][0]
+    t.at[i, "new_score"] = t.at[i, "new_score"] + 5                  # score that does not follow the engine rule
+    assert _status(check_mapping(list(res.explanations.values()), t, res.profiles), "M3") == "FAIL"
+
+
+def test_m4_catches_reasons_on_a_normal_window(synth):
+    exps = copy.deepcopy(list(synth[0].explanations.values()))
+    i = next(i for i, e in enumerate(exps) if not e.anomalous)
+    j = _first(exps)
+    exps[i].reasons = exps[j].reasons
+    assert _status(_mapping(synth, exps), "M4") == "FAIL"

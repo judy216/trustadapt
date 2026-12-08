@@ -10,10 +10,10 @@
 | Student 3 | Implement SHAP explanations (FR-09) | `explain/explanation.py` | `tests/test_explanation.py` (23) | Done |
 | Student 4 | Display explanations in dashboard | `dashboard/scoring.py`, `integrations.py`, `views/explain.py` | `tests/test_dashboard_explain.py` (6) | Done |
 | Student 1 | Validate feature values behind explanations | `explain/validate.py` (V1-V9) | `tests/test_explain_validation.py` | 9/9 PASS or N/A |
-| Student 2 | Validate score-to-explanation mapping | `explain/validate.py` (M1-M10) | `tests/test_explain_validation.py` (14 in total) | 10/10 PASS |
+| Student 2 | Validate score-to-explanation mapping | `explain/validate.py` (M1-M10) | `tests/test_explain_validation.py` (17 in total) | 10/10 PASS |
 | Student 5 | Review explanation clarity (NFR-04) | `explain/clarity.py` | `tests/test_clarity.py` (9) | 8/8 rules, 100% of windows |
 
-Full test suite: **206 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 52 new tests are listed above; no
+Full test suite: **209 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 55 new tests are listed above; no
 existing test changed except `test_integration_contract`, which asserted that `explanations()` returns None.
 
 ## 1. How an explanation is built (Student 3, FR-09)
@@ -29,8 +29,8 @@ Every scored window gets one `Explanation`. It follows the detector's `source`, 
 
 **Why SHAP is not used for the reasons of `zscore` windows (measured this week).** On the real attack capture, 26 of the
 28 anomalous windows are `zscore`. On **25 of those 26** the feature SHAP ranks first is not the feature that cost the most
-points. On the flood and exfiltration windows SHAP puts `activity_time` first while `bytes_sent_rate` is at
-z = 265 to 884. On the
+points. On 13 of the 14 flood and exfiltration windows SHAP puts `activity_time` first (on the last one
+`connection_count`), while `bytes_sent_rate` is at z = 171 to 884. On the
 failed-connections window (t = 610 s) every SHAP value is 0, because the forest never splits on features that are
 constant in the baseline (G1). The forest isolates an extreme window in very few splits, so the path length saturates
 and SHAP spreads the credit over whatever features the trees happen to split on first. SHAP is still computed for
@@ -124,12 +124,13 @@ The synthetic samples give the same result (V8, V9 N/A there: no ports file, no 
 | M9 | At most 3 reasons, in descending points, the first has the most points | 28 / 0 | PASS |
 | M10 | Headline states the right points, old -> new score and level; level fits the score | 219 / 0 | PASS |
 
-Real normal capture: all PASS (2 anomalous windows, 1 SHAP, 1 z-split). Synthetic attack: all PASS (23 anomalous,
+Real normal capture: all PASS, V8 N/A (no unusual-port window; 2 anomalous windows, 1 SHAP, 1 z-split). Synthetic attack: all PASS, V8 and V9 N/A (no ports file or spike threshold in the sample; 23 anomalous,
 3 SHAP, 20 z-split).
 
 **Can the checks fail?** `tests/test_explain_validation.py` breaks an explanation on purpose for every check (a value
 +0.1, raw std without the floor, points +1, wrong method, SHAP +0.05, reasons reversed, wrong level in the headline, a
-flag without port evidence, ...). The matching check reports FAIL in every case.
+flag without port evidence, a spike threshold that does not match, a wrong score change, reasons on a normal window).
+All 19 checks (V1-V9, M1-M10) have such a test, and the matching check reports FAIL in every case.
 
 ## 6. Clarity review (Student 5, NFR-04)
 
@@ -183,7 +184,7 @@ Still open (no code change this week):
 
 ### 6.4 Review by people (to be filled in)
 
-Show the five examples of section 2 plus one recovery window ("cam-01 behaved like its own normal ... went up by 2 points")
+Show the three examples of section 2 plus one recovery window ("cam-01 behaved like its own normal ... went up by 2 points")
 to at least three readers who did not build the system (for example one teammate from another role, one student outside
 the team and the supervisor). Score 1 (disagree) to 5 (agree).
 
@@ -202,11 +203,12 @@ scores 3 or lower.
 
 | Check | Result |
 |---|---|
-| Full suite on `feature/xai-week12` | 206 passed, 1 xfailed (known NFStream port-reuse limit) |
+| Full suite on `feature/xai-week12` | 209 passed, 1 xfailed (known NFStream port-reuse limit) |
 | Week 11 end-to-end test (`tests/test_e2e_week11.py`) | 11/11 passed, unchanged |
 | B10 (dashboard = `evaluate.py`) | Still passes: severity, score and level identical window by window |
-| `python -m trustadapt.explain.validate` | Exit code 0 on the 4 captures (1,083 windows) |
-| Dashboard on the real captures | All 5 pages open without errors (AppTest + manual run with `streamlit run`) |
+| `python -m trustadapt.explain.validate` | Exit code 0 on the 4 captures (867 windows) |
+| Dashboard on the real captures | All 5 pages open without errors on both real captures (AppTest), the Explanations page for each of the 3 devices; checked by eye with `streamlit run` on cam-01 |
+| Windows that lose points | Same windows as the false-alarm table in `ANOMALY_WEEK10.md` (cam-01 t = 0, 80, 180, 270; sensor-01 t = 0; normal capture cam-01 t = 620, therm-01 t = 220) |
 
 Note for the test command: `tests/test_data_feed.py::test_reproduce_pass_and_fail` runs `python -m trustadapt...` in a
 subprocess, so it needs `pip install -e .` (README setup). Without it, that one test fails with `No module named
@@ -224,7 +226,7 @@ subprocess, so it needs `pip install -e .` (README setup). Without it, that one 
 
 ```
 pip install -r requirements.txt && pip install -e .
-pytest -q                                          # 206 passed, 1 xfailed
+pytest -q                                          # 209 passed, 1 xfailed
 python -m trustadapt.explain.validate              # Student 1 + 2 checks on the lab captures
 python -m trustadapt.explain.clarity               # Student 5 clarity rules + Week 11 comparison
 streamlit run src/trustadapt/dashboard/app.py      # Explanations page
