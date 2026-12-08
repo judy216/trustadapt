@@ -57,6 +57,8 @@ The explanation follows the detector's `source`, so no strong signal is lost:
 3. Keep the z-score value next to each feature so the text can say *how far* it moved ("6x the normal rate").
 
 ## 6. Open questions
+*Week 12: both answered in `XAI_WEEK12.md` section 1 (top-3 text + bar chart; SHAP share for `iforest` windows, to be confirmed by the team).*
+
 1. Student 4: is a top-3 list with percentages enough for the dashboard, or do we want a bar chart (SHAP waterfall)?
 2. Team: for `source = iforest` windows, penalty points by SHAP share (`to_points`) or keep the z-score split in the engine?
 

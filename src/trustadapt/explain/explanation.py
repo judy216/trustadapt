@@ -7,8 +7,9 @@ The explanation follows the detector's `source` (anomaly/detector.py), because t
                         SHAP: only negative SHAP values (pushed toward anomalous), share_i = |shap_i| / sum.
     source = "zscore"   One value was far outside its normal range. SHAP is NOT used for the reasons here:
                         the forest never splits on features that are constant in the baseline (G1: flags,
-                        failed_conn_count) and it saturates on extreme values (Week 12 finding: on the exfiltration
-                        windows SHAP blames activity_time while bytes_sent_rate is at z = 20). Points = the
+                        failed_conn_count) and it saturates on extreme values (Week 12 finding: on the flood and
+                        exfiltration windows SHAP blames activity_time while bytes_sent_rate is at z = 265-884;
+                        SHAP's top feature differs from the real top cause on 25 of 26 such windows). Points = the
                         engine's z-split (`contributions`), unchanged. SHAP values are still kept in the table.
     not anomalous       No points. The explanation says the score recovered.
 
