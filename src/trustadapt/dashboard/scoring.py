@@ -3,6 +3,8 @@
 Same pipeline as anomaly/evaluate.py: one baseline per device built with baseline_profile.build_baseline(),
 every window scored by detector.py and fed, in time order, to the real TrustScoreEngine (start score 100).
 No model code lives here; this module only wires the team's modules to a Dataset.
+Week 12 (FR-09): every scored window also gets an Explanation (explain/explanation.py). `why` and `points` come from
+it, so the tables, the event log and the Explanations page all give the same reasons. The score is unchanged.
 Pure pandas, no Streamlit import (tested in tests/test_dashboard_scoring.py).
 """
 from __future__ import annotations
@@ -14,25 +16,24 @@ import pandas as pd
 
 from trustadapt.anomaly.detector import AnomalyDetectorRegistry
 from trustadapt.baseline.baseline_profile import FEATURES, BaselineNotReady, build_baseline
-from trustadapt.dashboard.contract import label
+from trustadapt.explain.explanation import explain_device
 from trustadapt.trust_score.engine import ANOMALY_THRESHOLD, TrustScoreEngine
 
 START_SCORE = 100.0          # same start as anomaly/evaluate.py
-SCORE_COLUMNS = ["device_mac", "device_name", "time", "window_start", "phase", "new_score", "trust_level",
+SCORE_COLUMNS = ["device_mac", "device_name", "time", "window_start", "phase", "old_score", "new_score", "trust_level",
                  "access_decision", "anomaly_score", "anomalous", "source", "a_iforest", "a_zscore",
-                 "penalty", "contributions", "why"]
+                 "penalty", "contributions", "method", "points", "why"]
 
 
 @dataclass
 class ScoreResult:
     table: pd.DataFrame
     refused: dict = field(default_factory=dict)      # device_mac -> why no baseline could be built
+    profiles: dict = field(default_factory=dict)     # device_mac -> BaselineProfile used for scoring
+    explanations: dict = field(default_factory=dict)  # (device_mac, window_start) -> Explanation (FR-09)
 
-
-def _why(contributions: dict) -> str:
-    """Blamed features, biggest penalty first: 'Packet rate (pkt/s): -9.1; ...'"""
-    top = sorted(contributions.items(), key=lambda kv: -kv[1])
-    return "; ".join(f"{label(f)}: -{pts:.1f}" for f, pts in top[:3])
+    def explanation(self, device_mac: str, window_start: float):
+        return self.explanations.get((device_mac, float(window_start)))
 
 
 def _unscored(rows: pd.DataFrame, phase: str) -> pd.DataFrame:
@@ -42,6 +43,8 @@ def _unscored(rows: pd.DataFrame, phase: str) -> pd.DataFrame:
     out["phase"], out["anomalous"] = phase, False
     out["trust_level"] = "Learning" if phase == "LEARNING" else "No baseline"
     out["contributions"] = [{} for _ in range(len(rows))]
+    out["points"] = [{} for _ in range(len(rows))]
+    out["method"] = ""
     out["why"] = ""
     return out
 
@@ -67,7 +70,7 @@ def score_features(features: pd.DataFrame, baseline_features: pd.DataFrame | Non
             refused[mac] = str(err)
             kind[mac] = "LEARNING" if isinstance(err, BaselineNotReady) else "NO BASELINE"
 
-    parts = []
+    parts, explanations = [], {}
     for mac, g in features.groupby("device_mac", sort=True):
         g = g.sort_values("window_start").reset_index(drop=True)
         if mac in refused:
@@ -83,6 +86,7 @@ def score_features(features: pd.DataFrame, baseline_features: pd.DataFrame | Non
         recs = [engine.update(dict(zip(FEATURES, r[list(FEATURES)].astype(float))), base, s)
                 for (_, r), s in zip(rows.iterrows(), sev["severity"])]
         out = _unscored(rows, "MONITORING")
+        out["old_score"] = [r["old_score"] for r in recs]
         out["new_score"] = [r["new_score"] for r in recs]
         out["trust_level"] = [r["trust_level"] for r in recs]
         out["access_decision"] = [r["access_decision"] for r in recs]
@@ -92,10 +96,17 @@ def score_features(features: pd.DataFrame, baseline_features: pd.DataFrame | Non
         out["a_iforest"], out["a_zscore"] = sev["a_iforest"].to_numpy(), sev["a_zscore"].to_numpy()
         out["penalty"] = [r["penalty"] for r in recs]
         out["contributions"] = [r["contributions"] for r in recs]
-        out["why"] = [_why(r["contributions"]) for r in recs]
+        name = str(g["device_name"].iloc[0]) if "device_name" in g else mac
+        expl = explain_device(det.profile, rows, recs, sev["source"].tolist(), name, detector_rows=sev)
+        explanations.update({(mac, e.window_start): e for e in expl})
+        out["method"] = [e.method for e in expl]
+        out["points"] = [e.points for e in expl]
+        out["why"] = [e.why() for e in expl]
         parts.append(out)
     table = pd.concat(parts, ignore_index=True)[SCORE_COLUMNS]
-    return ScoreResult(table.sort_values(["device_mac", "window_start"]).reset_index(drop=True), refused)
+    profiles = {m: reg.get(m).profile for m in reg.devices()}
+    return ScoreResult(table.sort_values(["device_mac", "window_start"]).reset_index(drop=True), refused,
+                       profiles, explanations)
 
 
 def attach_scores(ds, allow_suspect: bool = False):

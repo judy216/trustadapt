@@ -108,4 +108,17 @@ start level (score 100 = Trusted), so a drop in the very first window is listed 
 
 ### Still open
 * Access enforcement (FR-07/08): `access_levels()` still returns None; the card shows the engine's access text. Student 3.
-* SHAP on the Explanations page (FR-09, Week 12).
+* ~~SHAP on the Explanations page (FR-09, Week 12).~~ Done in Week 12, see below.
+
+## Week 12 - explanations on the dashboard (FR-09 display, Student 4)
+
+| Where | What changed |
+|---|---|
+| `scoring.py` | Every scored window gets an `Explanation` (`explain/explanation.py`), built once with the scores. New columns `old_score`, `method` (shap / zscore / none) and `points` (feature -> points, adds up to `penalty`). `why` is now the explanation's plain line, e.g. `Data sent 41x normal (-17.9); Packet rate 14x normal (-7.2)` instead of `Bytes sent rate (B/s): -17.9`. Scores and levels are unchanged. |
+| `integrations.explanations()` | Returns the `Explanation` of one window, or None when the window has no score. |
+| Explanations page | Rebuilt: (1) summary box with the level badge, the headline, up to 3 reasons and the access; the policy level is shown when it is stricter than the score (latched Blocked); (2) bar chart "What cost the points" (bars add up to the penalty); (3) "How this was decided": which detector decided, the SHAP chart (red = toward unusual), severity, largest abs(z), model score; (4) all 12 features. The window picker starts on the window that lost the most points; a toggle limits it to windows where the score dropped. |
+| Alerts, Device details, Overview | Unchanged code; their "Why" columns now show the plain-language line from the explanation. |
+
+Answer to SHAP_GROUNDWORK open question 1: both. The summary uses the top-3 list (plain text), the chart shows the
+points of every blamed feature, and the SHAP bar chart is in the "How this was decided" section for readers who want the
+model view. Tests: `tests/test_dashboard_explain.py` (6), `test_integration_contract` updated.
