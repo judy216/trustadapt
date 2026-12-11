@@ -6,13 +6,13 @@
 
 | Role | Task | Code | Tests | Result |
 |---|---|---|---|---|
-| Student 3 | Implement SHAP explanations (FR-09) | `explain/explanation.py`, `store/explanations.py` | `tests/test_explanation.py` (23), `tests/test_store_explanations.py` (4) | Done |
+| Student 3 | Implement SHAP explanations (FR-09) | `explain/explanation.py`, `store/explanations.py` | `tests/test_explanation.py` (25), `tests/test_store_explanations.py` (4) | Done |
 | Student 4 | Display explanations in dashboard | `dashboard/scoring.py`, `integrations.py`, `views/explain.py` | `tests/test_dashboard_explain.py` (6) | Done |
 | Student 1 | Validate feature values behind explanations | `explain/validate.py` (V1-V9) | `tests/test_explain_validation.py` | 9/9 PASS or N/A |
 | Student 2 | Validate score-to-explanation mapping | `explain/validate.py` (M1-M10) | `tests/test_explain_validation.py` (17 in total) | 10/10 PASS |
 | Student 5 | Review explanation clarity (NFR-04) | `explain/clarity.py` | `tests/test_clarity.py` (9) | 8/8 rules, 100% of windows |
 
-Full test suite: **213 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 59 new tests are listed above; no
+Full test suite: **215 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 61 new tests are listed above; no
 existing test changed except `test_integration_contract`, which asserted that `explanations()` returns None.
 
 ## 1. How an explanation is built (Student 3, FR-09)
@@ -43,8 +43,11 @@ largest-remainder rounding, so they add up to the penalty to 0.01.
 1. *Top-3 list or bar chart?* Both: the summary gives the top 3 in plain text, a bar chart shows the points of every
    blamed feature, and the SHAP chart is under "How this was decided".
 2. *Points by SHAP share or z-split for `iforest` windows?* By SHAP share (`to_points` idea, made exact). The points then
-   follow the detector that decided. The engine's `contributions` are unchanged and still stored (FR-14 audit).
-   **To be confirmed by the team** (section 8).
+   follow the detector that decided. **Agreed by the team in the PR #26 review** (section 8). There is one split per
+   window for everyone: the explanation's points (`points` in the score table, `penalty_split` in the `explanations`
+   table) are what the dashboard shows, what is saved and what the FR-14 audit records. The engine's `contributions`
+   stay inside the engine only (they are the z-split that `zscore` windows reuse) and no page shows them; a test
+   (`test_d2_dashboard_never_shows_the_engine_split`) keeps it that way.
 
 **Text rules.** Plain feature names (Data sent, Time between packets, ...), units on every number, comparison with the
 device's own normal ("41x its normal 2.1 KB/s", "39% below its normal"), at most 3 reasons, the new score, level and
@@ -72,7 +75,7 @@ Flood (t = 430 s, `zscore`):
 
 Port scan (t = 530 s, `zscore`, score reaches 0):
 > cam-01 got a 30.0-point penalty in this window because a value was far outside this device's normal range. The score cannot go below 0 (score 6 → 0, now Blocked).
-> - 44 connection attempts failed in the last 60 s (normally 0); this is often a sign of port scanning.
+> - 44 connection attempts failed in the last 60 s (normally 0); with an unusual port in the same window, this can indicate port scanning.
 > - New connections were 47, 15x its normal 3.2.
 > - Packet rate was 14.8 packets/s, 2.4x its normal 6.2 packets/s.
 
@@ -187,7 +190,9 @@ Still open (no code change this week):
 * **First window of a capture.** At t = 0 the window is partial, so time between packets looks "far below normal" (cam-01
   and sensor-01 in the attack capture). The explanation is correct for the data, but the cause is the capture start, not
   the device. Logged as B11 for Student 1 (`--drop-partial`).
-* "This is often a sign of port scanning" is a hint, not a verdict. Keep, reword or remove: team decision.
+* ~~"This is often a sign of port scanning" is a hint, not a verdict.~~ Reworded after the PR #26 review (D3): scanning is
+  named only when an unusual port was contacted in the same window; otherwise the text says "this can indicate port
+  scanning or a service the device cannot reach" (failed connections can also come from an unreachable server).
 * Model windows (`shap`) can list values only 26-47% above normal. The headline says "the overall traffic pattern was
   unusual", but a reader may still ask why such small changes cost points. Question 3 of the review below checks this.
 
@@ -212,7 +217,7 @@ scores 3 or lower.
 
 | Check | Result |
 |---|---|
-| Full suite on `feature/xai-week12` | 213 passed, 1 xfailed (known NFStream port-reuse limit) |
+| Full suite on `feature/xai-week12` + review follow-up | 215 passed, 1 xfailed (known NFStream port-reuse limit) |
 | Week 11 end-to-end test (`tests/test_e2e_week11.py`) | 11/11 passed, unchanged |
 | B10 (dashboard = `evaluate.py`) | Still passes: severity, score and level identical window by window |
 | `python -m trustadapt.explain.validate` | Exit code 0 on the 4 captures (867 windows) |
@@ -223,19 +228,24 @@ Note for the test command: `tests/test_data_feed.py::test_reproduce_pass_and_fai
 subprocess, so it needs `pip install -e .` (README setup). Without it, that one test fails with `No module named
 'trustadapt'`; this is an environment step, not a code problem.
 
-## 8. Decisions to confirm with the team
+## 8. Team decisions (PR #26 review)
 
-| # | Decision | Why | Who |
+| # | Decision | Why | Outcome |
 |---|---|---|---|
-| D1 | Explanation follows the detector source (SHAP for `iforest`, z-split + rules for `zscore`) | Section 1: SHAP names the wrong top cause on 25/26 `zscore` windows | Team (Student 2 and 3 roles) |
-| D2 | Points of `iforest` windows are split by SHAP share; engine `contributions` unchanged and kept for the audit | The points follow the detector that decided; no score changes | Team |
-| D3 | Wording of the scanning hint (section 6.3) | Hint vs verdict | Team / supervisor |
+| D1 | Explanation follows the detector source (SHAP for `iforest`, z-split + rules for `zscore`) | Section 1: SHAP names the wrong top cause on 25/26 `zscore` windows | Agreed. The reason must be stated in the final report (Week 15) |
+| D2 | Points of `iforest` windows are split by SHAP share | The points follow the detector that decided; no score changes | Agreed, with one split per window: the explanation's split is shown, saved and audited; the engine's `contributions` are internal only (section 1) |
+| D3 | Wording of the scanning hint (section 6.3) | Failed connections can also come from an unreachable server | Reworded: scanning named only with an unusual port in the same window (section 6.3) |
+
+For the final report (Week 15), from D1: *"Explanations follow the detector that decided the window. For a window
+flagged by the Isolation Forest, SHAP splits the points among the features. For a window flagged because a value was far
+outside the device's normal range, the points are split by how far each value was from normal, because on the real attack
+capture SHAP's top feature differed from the real top cause on 25 of 26 such windows."*
 
 ## 9. How to reproduce
 
 ```
 pip install -r requirements.txt && pip install -e .
-pytest -q                                          # 213 passed, 1 xfailed
+pytest -q                                          # 215 passed, 1 xfailed
 python -m trustadapt.explain.validate              # Student 1 + 2 checks on the lab captures
 python -m trustadapt.explain.clarity               # Student 5 clarity rules + Week 11 comparison
 python -m trustadapt.store.explanations data/processed/attack_20261119_030826_features.csv \

@@ -147,3 +147,21 @@ def test_explain_device_batch_equals_single(profile, shap_exp):
     single, _ = _explain(profile, shap_exp, ATTACK, 0.6, "iforest")
     assert batch[1].points == single.points
     assert batch[1].shap == pytest.approx(single.shap)
+
+
+# ---------------------------------------------------------------- PR #26 review (D2, D3)
+def test_d3_scanning_named_only_with_an_unusual_port():
+    v = dict(zip(FEATURES, NORMAL))
+    with_port = reason_sentence("failed_conn_count", {**v, "failed_conn_count": 44, "unusual_port_flag": 1}, 0.0)
+    without = reason_sentence("failed_conn_count", {**v, "failed_conn_count": 44, "unusual_port_flag": 0}, 0.0)
+    assert with_port.endswith("with an unusual port in the same window, this can indicate port scanning.")
+    assert without.endswith("this can indicate port scanning or a service the device cannot reach.")
+    assert "often a sign" not in with_port + without
+
+
+def test_d2_dashboard_never_shows_the_engine_split():
+    """One split per window on screen: the views show the explanation's points, never the engine's contributions."""
+    from pathlib import Path
+    views = Path(__file__).resolve().parents[1] / "src/trustadapt/dashboard/views"
+    for f in views.glob("*.py"):
+        assert "contributions" not in f.read_text(), f.name
