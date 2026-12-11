@@ -4,6 +4,7 @@ One chain through every module merged in Week 11, with no step skipped or mocked
 
     pcap -> features (FR-03) -> shared SQLite store -> dashboard data feed
          -> detector + Trust Score (FR-05/06) -> access policy (FR-07) -> dashboard cards (FR-10)
+         -> explanation (FR-09, Week 12) -> saved in the store and displayed (A9, B4)
 
 Part A runs on synthetic pcaps generated here, so it works on every machine (no lab data needed).
 Part B runs the same chain on the real lab captures in data/processed/ and is skipped if they are missing.
@@ -21,6 +22,7 @@ from trustadapt.features import synth
 from trustadapt.features.extract import build_features, extract_flows, load_devices
 from trustadapt.features.schema import FEATURE_COLUMNS
 from trustadapt.policy import CONTRACT_COLUMNS, LEVEL_BY_NAME
+from trustadapt.store.explanations import read_explanations, write_explanations
 from trustadapt.store.feature_vectors import list_captures, read_feature_vectors, write_feature_vectors
 
 CAM = "02:42:0a:4d:00:11"                      # cam-01, the attacked device in both the synthetic and the real lab
@@ -34,6 +36,23 @@ def _truth(f: pd.DataFrame) -> pd.Series:
 
 def _last(df: pd.DataFrame) -> pd.DataFrame:
     return df.sort_values("window_start").groupby("device_mac").tail(1).set_index("device_mac")
+
+
+def _explained(ds, db, capture):
+    """Week 12 (FR-09): every scored window has one explanation; the saved text equals the displayed text."""
+    from trustadapt.dashboard.scoring import get_scores
+    exps = list(get_scores(ds).explanations.values())
+    write_explanations(db, exps, capture)
+    saved = read_explanations(db, capture=capture).set_index(["device_mac", "window_start"])
+    s = ds.scores.table
+    an = s[s["anomalous"]]
+    for r in an.itertuples():
+        e = integrations.explanations(ds, r.device_mac, r.window_start)
+        assert e is not None and e.reasons, (r.device_mac, r.window_start)
+        assert sum(e.points.values()) == pytest.approx(r.penalty, abs=0.05)
+        assert saved.loc[(r.device_mac, r.window_start), "text"] == e.text()
+        assert e.text().splitlines()[-1].startswith("Access now:")
+    return an, saved
 
 
 # --------------------------------------------------------------------------- Part A: synthetic pcap, full chain
@@ -133,6 +152,13 @@ def test_a8_cards_show_the_applied_level(chain):
 
 
 # --------------------------------------------------------------------------- Part B: real lab captures
+def test_a9_every_anomaly_is_explained_saved_and_displayed(chain):
+    """Week 12 extension (Student 5): the chain now ends with the FR-09 explanation, saved in the same store."""
+    an, saved = _explained(chain["ds"], chain["db"], "attack_e2e")
+    assert len(an) > 0 and len(saved) == int((chain["scores"]["phase"] == "MONITORING").sum())
+    assert CAM in set(an["device_mac"])        # attacked camera explained; model false alarms (B9) are explained too
+
+
 @pytest.fixture(scope="module")
 def real(tmp_path_factory):
     db = tmp_path_factory.mktemp("real") / "trustadapt.db"
@@ -178,3 +204,16 @@ def test_b3_real_normal_end_to_end(real):
     assert (acc["trust_level"] == "Trusted").all()
     assert (ui.device_cards(ds)["level"] == "Trusted").all()
     assert ui.headline(ui.device_cards(ds))[0] == "Trusted"
+
+
+@pytest.mark.skipif(not REAL, reason="real lab captures not in data/processed")
+def test_b4_real_attack_explanations(real, tmp_path):
+    """Week 12 extension: all 28 anomalous windows of the real attack capture are explained, saved and displayed;
+    the flood names data sent first, and the scan names port scanning together with the unusual port (D3)."""
+    ds = real["attack"]
+    an, saved = _explained(ds, tmp_path / "x.db", "attack_real")
+    assert len(an) == 28 and len(saved) == 219
+    texts = saved["text"]
+    assert texts.str.contains("Data sent was 87.9 KB/s, 41x its normal 2.1 KB/s.", regex=False).any()
+    assert texts.str.contains("with an unusual port in the same window, this can indicate port scanning.",
+                              regex=False).any()

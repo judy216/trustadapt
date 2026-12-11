@@ -12,7 +12,7 @@
 | Student 2 | Validate score-to-explanation mapping | `explain/validate.py` (M1-M10) | `tests/test_explain_validation.py` (17 in total) | 10/10 PASS |
 | Student 5 | Review explanation clarity (NFR-04) | `explain/clarity.py` | `tests/test_clarity.py` (9) | 8/8 rules on 100% of windows; questionnaire (3 readers): 3 of 5 questions met, Q3 and Q5 to Week 14 |
 
-Full test suite: **215 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 61 new tests are listed above; no
+Full test suite: **217 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 63 new tests are the ones listed above plus 2 in the end-to-end test (A9, B4); no
 existing test changed except `test_integration_contract`, which asserted that `explanations()` returns None.
 
 ## 1. How an explanation is built (Student 3, FR-09)
@@ -231,8 +231,9 @@ not yet met for Q3 (3.67) and Q5 (3.33). Improvements, logged for Week 14 ("Fix 
 
 | Check | Result |
 |---|---|
-| Full suite on `feature/xai-week12` + review follow-up | 215 passed, 1 xfailed (known NFStream port-reuse limit) |
-| Week 11 end-to-end test (`tests/test_e2e_week11.py`) | 11/11 passed, unchanged |
+| Full suite on `main` + Week 12 PRs | 217 passed, 1 xfailed (known NFStream port-reuse limit) |
+| End-to-end test (`tests/test_e2e_week11.py`), extended to FR-09 | 13/13 passed: the 11 Week 11 tests unchanged, plus A9 (synthetic pcap chain) and B4 (real attack capture): every anomaly explained, saved in the store and displayed, saved text = displayed text |
+| Week 11 plan item "release button for Blocked devices" | Not done in Week 12. It is part of FR-13 (admin override), which has no week in the task sheet; `DevicePolicy.release()` already exists. Proposed for Week 13/14 with Students 3 and 4 (needs the `admin_actions` table of the report's data store) |
 | B10 (dashboard = `evaluate.py`) | Still passes: severity, score and level identical window by window |
 | `python -m trustadapt.explain.validate` | Exit code 0 on the 4 captures (867 windows) |
 | Dashboard on the real captures | All 5 pages open without errors on both real captures (AppTest), the Explanations page for each of the 3 devices; checked by eye with `streamlit run` on cam-01 |
@@ -259,7 +260,7 @@ capture SHAP's top feature differed from the real top cause on 25 of 26 such win
 
 ```
 pip install -r requirements.txt && pip install -e .
-pytest -q                                          # 215 passed, 1 xfailed
+pytest -q                                          # 217 passed, 1 xfailed
 python -m trustadapt.explain.validate              # Student 1 + 2 checks on the lab captures
 python -m trustadapt.explain.clarity               # Student 5 clarity rules + Week 11 comparison
 python -m trustadapt.store.explanations data/processed/attack_20261119_030826_features.csv \
