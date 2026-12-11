@@ -10,7 +10,7 @@
 | Student 4 | Display explanations in dashboard | `dashboard/scoring.py`, `integrations.py`, `views/explain.py` | `tests/test_dashboard_explain.py` (6) | Done |
 | Student 1 | Validate feature values behind explanations | `explain/validate.py` (V1-V9) | `tests/test_explain_validation.py` | 9/9 PASS or N/A |
 | Student 2 | Validate score-to-explanation mapping | `explain/validate.py` (M1-M10) | `tests/test_explain_validation.py` (17 in total) | 10/10 PASS |
-| Student 5 | Review explanation clarity (NFR-04) | `explain/clarity.py` | `tests/test_clarity.py` (9) | 8/8 rules, 100% of windows |
+| Student 5 | Review explanation clarity (NFR-04) | `explain/clarity.py` | `tests/test_clarity.py` (9) | 8/8 rules on 100% of windows; questionnaire (3 readers): 3 of 5 questions met, Q3 and Q5 to Week 14 |
 
 Full test suite: **215 passed, 1 xfailed** (Week 11: 154 passed, 1 xfailed). The 61 new tests are listed above; no
 existing test changed except `test_integration_contract`, which asserted that `explanations()` returns None.
@@ -196,22 +196,36 @@ Still open (no code change this week):
 * Model windows (`shap`) can list values only 26-47% above normal. The headline says "the overall traffic pattern was
   unusual", but a reader may still ask why such small changes cost points. Question 3 of the review below checks this.
 
-### 6.4 Review by people (to be filled in)
+### 6.4 Review by people (NFR-04 questionnaire)
 
-The questionnaire is `docs/Clarity_Review_Form.docx` (one page): the three examples of section 2 plus one recovery window
-("cam-01 behaved like its own normal ... went up by 2 points"). Give it to at least three readers who did not build the system (for example one teammate from another role, one student outside
-the team and the supervisor). Score 1 (disagree) to 5 (agree).
+The questionnaire is `docs/Clarity_Review_Form.docx` (one page, also sent as a fillable PDF): the three examples of
+section 2 plus one recovery window ("cam-01 behaved like its own normal ... went up by 2 points"). Score 1 (disagree) to
+5 (agree); target: average 4 or higher on every question. Three readers who did not build the system answered (all CS
+students). They used the form before the D3 rewording, so Example B still read "this is often a sign of port scanning".
+One further form was filled in by an AI assistant, not by a person; it was excluded and is not counted below.
 
-| # | Question | Reader 1 | Reader 2 | Reader 3 |
-|---|---|---|---|---|
-| 1 | I understand why the trust score of this device changed. | | | |
-| 2 | I know what access the device has now. | | | |
-| 3 | The reasons look large enough to explain the points lost. | | | |
-| 4 | No word in the text was unclear to me. (If not: which word?) | | | |
-| 5 | I could decide what to check next on the device. | | | |
+| # | Question | Reader 1 | Reader 2 | Reader 3 | Average | Target 4+ |
+|---|---|---|---|---|---|---|
+| 1 | I understand why the trust score of this device changed. | 3 | 5 | 4 | 4.00 | Met |
+| 2 | I know what access the device has now. | 4 | 4 | 4 | 4.00 | Met |
+| 3 | The reasons look large enough to explain the points lost. | 4 | 4 | 3 | 3.67 | Not met |
+| 4 | No word in the text was unclear to me. | 4 | 5 | 5 | 4.67 | Met |
+| 5 | I could decide what to check next on the device. | 3 | 3 | 4 | 3.33 | Not met |
 
-Target: average 4 or higher on every question. Write the results here and change the wording of any sentence that
-scores 3 or lower.
+Free-text answers:
+* **Hardest example:** all three readers chose Example B (score reaching 0, Blocked): "the penalty explanation and the
+  connection attempts", "the reason for blocking was unclear", "what does it mean by penalty?".
+* **Unclear words:** "port scanning", "traffic pattern" (reader 1; reader 1 also wrote "Glazing", which does not appear in
+  the form); none (readers 2 and 3).
+
+**Result.** NFR-04 is met for understanding why the score changed (Q1), the access now (Q2) and the words used (Q4). It is
+not yet met for Q3 (3.67) and Q5 (3.33). Improvements, logged for Week 14 ("Fix explanation edge cases"):
+* **B14 (Q5):** the text says why the score changed but not what to check. Add one short "Check:" line per reason (for
+  example, for failed connections: check which ports the device contacted).
+* **B15 (Example B):** replace "penalty" in the headline of a window that reaches 0 with plain words, and say why the
+  device is Blocked (its score reached 0). The port-scanning sentence was already reworded after the PR #26 review (D3).
+* **Q3** (model windows whose reasons are only 26-47% above normal) is the limit noted in section 6.3; B14's check line
+  and a short note that the combination, not one value, was unusual address it.
 
 ## 7. Integration (Student 5)
 
