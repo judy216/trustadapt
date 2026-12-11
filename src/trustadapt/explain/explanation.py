@@ -121,8 +121,12 @@ def reason_sentence(feature: str, values: Dict[str, float], mean: float) -> str:
     if feature == "unusual_port_flag":
         return "Sent traffic to a destination port it never used while its normal behaviour was learned."
     if feature == "failed_conn_count" and v > 0:
-        return (f"{fmt(feature, v)} connection attempts failed in the last 60 s ({compare(feature, v, mean)}); "
-                f"this is often a sign of port scanning.")
+        # PR #26 review (D3): failed connections can also come from a server the device cannot reach, so scanning
+        # is only named when an unusual port was contacted in the same window.
+        head = f"{fmt(feature, v)} connection attempts failed in the last 60 s ({compare(feature, v, mean)})"
+        if values.get("unusual_port_flag", 0) >= 0.5:
+            return f"{head}; with an unusual port in the same window, this can indicate port scanning."
+        return f"{head}; this can indicate port scanning or a service the device cannot reach."
     if feature == "new_destination_count" and v > 0 and abs(mean) < ZERO:
         return f"Contacted {fmt(feature, v)} new destination{'s' if round(v) != 1 else ''} it never talked to before."
     verb = "were" if feature in PLURAL else "was"

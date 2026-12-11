@@ -91,7 +91,7 @@ scored window; primary key `(capture, device_mac, window_start)`; writing a wind
 | trust_level, access_decision | TEXT | Level of the new score and its access sentence (engine) |
 | penalty | REAL | Points lost in the window (0 for a normal window) |
 | method | TEXT | `shap` / `zscore` / `none`: how the points were split (`XAI_WEEK12.md` section 1) |
-| penalty_split | TEXT (JSON) | {feature: points lost}; adds up to `penalty` |
+| penalty_split | TEXT (JSON) | {feature: points lost}; adds up to `penalty`. The one split per window that is shown, saved and audited (FR-14); the engine's internal `contributions` are not stored here |
 | shap_values | TEXT (JSON) | {feature: SHAP value} for all 12 ML features, in path-length units |
 | text | TEXT | The explanation shown on the dashboard: headline, up to 3 reasons, access line |
 

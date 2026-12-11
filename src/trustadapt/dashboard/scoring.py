@@ -95,7 +95,7 @@ def score_features(features: pd.DataFrame, baseline_features: pd.DataFrame | Non
         out["source"] = sev["source"].to_numpy()
         out["a_iforest"], out["a_zscore"] = sev["a_iforest"].to_numpy(), sev["a_zscore"].to_numpy()
         out["penalty"] = [r["penalty"] for r in recs]
-        out["contributions"] = [r["contributions"] for r in recs]
+        out["contributions"] = [r["contributions"] for r in recs]   # engine z-split: internal, never shown (D2)
         name = str(g["device_name"].iloc[0]) if "device_name" in g else mac
         expl = explain_device(det.profile, rows, recs, sev["source"].tolist(), name, detector_rows=sev)
         explanations.update({(mac, e.window_start): e for e in expl})
