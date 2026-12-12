@@ -1,0 +1,129 @@
+{
+  "02:42:0a:4d:00:11": {
+    "complete": true,
+    "windows_used": 50,
+    "mean_packet_rate": 6.126,
+    "std_packet_rate": 0.9422971930341297,
+    "spike_threshold": 18.378,
+    "port_whitelist": [
+      80,
+      1883
+    ],
+    "known_destinations": [
+      "10.77.0.100",
+      "10.77.0.2"
+    ],
+    "ml_mean": {
+      "packet_rate_10s": 6.126,
+      "bytes_sent_rate": 2062.5879999999997,
+      "connection_count": 3.2,
+      "new_destination_count": 0.02,
+      "activity_time": 3.52,
+      "mean_packet_size": 393.5083174144846,
+      "std_packet_size": 548.5013835019969,
+      "mean_inter_arrival": 115.0607999743875,
+      "std_inter_arrival": 571.3296765242776,
+      "traffic_spike_flag": 0.0,
+      "unusual_port_flag": 0.0,
+      "failed_conn_count": 0.0
+    },
+    "ml_std": {
+      "packet_rate_10s": 0.9422971930341297,
+      "bytes_sent_rate": 378.7042411381209,
+      "connection_count": 0.4898979485566356,
+      "new_destination_count": 0.13999999999999999,
+      "activity_time": 0.6705221845696084,
+      "mean_packet_size": 25.839712080889445,
+      "std_packet_size": 18.312373061211552,
+      "mean_inter_arrival": 14.702113501220593,
+      "std_inter_arrival": 63.98657420586442,
+      "traffic_spike_flag": 0.0,
+      "unusual_port_flag": 0.0,
+      "failed_conn_count": 0.0
+    }
+  },
+  "02:42:0a:4d:00:12": {
+    "complete": true,
+    "windows_used": 50,
+    "mean_packet_rate": 0.9,
+    "std_packet_rate": 0.7011419257183242,
+    "spike_threshold": 3.003425777154973,
+    "port_whitelist": [
+      80,
+      1883
+    ],
+    "known_destinations": [
+      "10.77.0.100",
+      "10.77.0.2"
+    ],
+    "ml_mean": {
+      "packet_rate_10s": 0.9,
+      "bytes_sent_rate": 47.123999999999995,
+      "connection_count": 0.32,
+      "new_destination_count": 0.02,
+      "activity_time": 2.22,
+      "mean_packet_size": 110.60924999999999,
+      "std_packet_size": 86.29295122461124,
+      "mean_inter_arrival": 1115.912320802005,
+      "std_inter_arrival": 1800.1262612794044,
+      "traffic_spike_flag": 0.0,
+      "unusual_port_flag": 0.0,
+      "failed_conn_count": 0.0
+    },
+    "ml_std": {
+      "packet_rate_10s": 0.7011419257183242,
+      "bytes_sent_rate": 28.91023735634144,
+      "connection_count": 0.46647615158762407,
+      "new_destination_count": 0.13999999999999999,
+      "activity_time": 0.5015974481593781,
+      "mean_packet_size": 18.039200510624077,
+      "std_packet_size": 75.45992564482069,
+      "mean_inter_arrival": 697.1524858752064,
+      "std_inter_arrival": 778.3833095114007,
+      "traffic_spike_flag": 0.0,
+      "unusual_port_flag": 0.0,
+      "failed_conn_count": 0.0
+    }
+  },
+  "02:42:0a:4d:00:13": {
+    "complete": true,
+    "windows_used": 50,
+    "mean_packet_rate": 0.6080000000000001,
+    "std_packet_rate": 0.22256684389189688,
+    "spike_threshold": 1.8240000000000003,
+    "port_whitelist": [
+      1883
+    ],
+    "known_destinations": [
+      "10.77.0.2"
+    ],
+    "ml_mean": {
+      "packet_rate_10s": 0.6080000000000001,
+      "bytes_sent_rate": 33.26,
+      "connection_count": 0.0,
+      "new_destination_count": 0.0,
+      "activity_time": 2.6,
+      "mean_packet_size": 89.65733333333334,
+      "std_packet_size": 26.547726531994858,
+      "mean_inter_arrival": 1288.5860952380954,
+      "std_inter_arrival": 1835.0378079383881,
+      "traffic_spike_flag": 0.0,
+      "unusual_port_flag": 0.0,
+      "failed_conn_count": 0.0
+    },
+    "ml_std": {
+      "packet_rate_10s": 0.22256684389189688,
+      "bytes_sent_rate": 9.041614900005419,
+      "connection_count": 0.0,
+      "new_destination_count": 0.0,
+      "activity_time": 0.6324555320336759,
+      "mean_packet_size": 5.9164804289938004,
+      "std_packet_size": 2.4173101175972977,
+      "mean_inter_arrival": 392.0150971290243,
+      "std_inter_arrival": 403.12773161420523,
+      "traffic_spike_flag": 0.0,
+      "unusual_port_flag": 0.0,
+      "failed_conn_count": 0.0
+    }
+  }
+}
