@@ -16,6 +16,8 @@ scores = integrations.trust_scores(ds)
 # ---- 1. Banner: the worst level present decides the colour
 level, sentence = ui.headline(cards)
 banner = {"Trusted": st.success, "Suspicious": st.warning, "Learning": st.info}.get(level, st.error)
+if level == "Trusted" and (cards["level"] == "No baseline").any():   # a refused baseline needs an administrator
+    banner = st.warning
 banner(sentence, icon=ui.LEVEL_STYLE[level][2])
 
 # ---- 2. Devices per level
@@ -41,14 +43,19 @@ for i in range(0, len(cards), per_row):
                 st.caption(f"Access: {c['access']}")
             else:
                 st.metric("Trust score", "-")
-                st.caption(f"{c['status']}: no score until the baseline (50 windows) is complete.")
+                if c["level"] == "No baseline":                       # Week 13 (P1): learning was refused, not unfinished
+                    st.caption("No baseline: learning was refused because of unusual traffic while learning. "
+                               "An administrator must check the device and re-run learning.")
+                else:
+                    st.caption(f"{c['status']}: no score until the baseline (50 windows) is complete.")
             st.caption(f"Model anomalies: {c['anomalies']} · rule alerts: {c['alert_windows']}")
             if c["last_why"]:
                 st.caption(f"Last anomaly {c['last_anomaly']:%H:%M:%S}: {c['last_why']}")
 
 if integrations.access_levels(ds) is not None:
     st.caption("Access levels follow the FR-07 policy (Blocked stays until an administrator releases the device). "
-               "Network enforcement (FR-08) is not active yet.")
+               "Network enforcement (FR-08) runs in dry-run: each change is logged with its nftables commands, "
+               "no rule is installed.")
 
 # ---- 4. Score over time + latest events
 if scores is not None:

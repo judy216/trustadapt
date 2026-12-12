@@ -100,9 +100,13 @@ def headline(cards: pd.DataFrame) -> tuple[str, str]:
     if worst is None:
         return "Learning", "No device has a Trust Score yet (still learning its baseline)."
     names = ", ".join(cards.loc[cards["level"] == worst, "device_name"])
+    # Week 13 (P1): a refused baseline is not "no action needed" - the device may have been attacked while learning.
+    refused = ", ".join(cards.loc[cards["level"] == "No baseline", "device_name"])
+    note = (f" {refused}: no baseline, learning was refused (unusual traffic while learning); an administrator must "
+            f"check the device and re-run learning.") if refused else ""
     if worst == "Trusted":
-        return worst, "All scored devices are Trusted. No action needed."
-    return worst, f"{names}: {worst}. {ACCESS[worst]}."
+        return worst, ("All scored devices are Trusted." + note) if note else "All scored devices are Trusted. No action needed."
+    return worst, f"{names}: {worst}. {ACCESS[worst]}.{note}"
 
 
 def level_changes(table: pd.DataFrame) -> pd.DataFrame:
@@ -123,9 +127,16 @@ def events(ds: Dataset, devices: list[str] | None = None) -> pd.DataFrame:
     Columns: time, device_name, event, detail, score, trust_level, access_decision, why.
     """
     t = get_scores(ds).table
+    # Week 13: list the level that APPLIES (FR-07 policy: latch, hysteresis), the same level the cards show. Before,
+    # the log listed the score's own level, so a latched device showed "Blocked -> Quarantined -> ... -> Trusted".
+    from .integrations import access_levels      # local import, as in device_cards()
+    acc = access_levels(ds)
+    if acc is not None and len(acc):
+        applied = acc[["device_mac", "window_start", "trust_level", "access_decision"]]
+        t = t.drop(columns=["trust_level", "access_decision"]).merge(applied, on=["device_mac", "window_start"], how="left")
     if devices is not None:
         t = t[t["device_name"].isin(devices)]
-    an = t[t["anomalous"]].copy()
+    an = t[t["anomalous"].fillna(False).astype(bool)].copy()
     an["event"] = "Anomaly"
     an["detail"] = [f"severity {a:.2f} ({src})" for a, src in zip(an["anomaly_score"], an["source"])]
     cols = ["time", "window_start", "device_name", "event", "detail", "new_score", "trust_level",

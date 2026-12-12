@@ -49,11 +49,11 @@ def registry_from(features: pd.DataFrame) -> tuple[AnomalyDetectorRegistry, dict
 
 
 def score(reg: AnomalyDetectorRegistry, table: pd.DataFrame, labels: list[dict], skip_first: int = 0) -> pd.DataFrame:
-    """Per-window detector output, Trust Score (engine starts at 100) and ground-truth label."""
+    """Per-window detector output, Trust Score (engine starts at 100 after the skip_first learning windows) and label."""
     parts = []
     for mac in reg.devices():
-        rows = table[table.device_mac == mac].sort_values("window_start")
-        if rows.empty:
+        rows = table[table.device_mac == mac].sort_values("window_start").iloc[skip_first:]
+        if rows.empty:                       # learning windows are not scored and do not reach the engine (as the dashboard)
             continue
         det = reg.get(mac)
         sc = det.score_table(rows)
@@ -64,7 +64,7 @@ def score(reg: AnomalyDetectorRegistry, table: pd.DataFrame, labels: list[dict],
         sc["trust_level"] = [r["trust_level"] for r in recs]
         sc["label"] = [window_label(mac, w, labels) for w in rows.window_start]
         sc["detected"] = sc.severity > ANOMALY_THRESHOLD
-        sc["scored"] = np.arange(len(sc)) >= skip_first
+        sc["scored"] = True
         parts.append(sc)
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
@@ -131,9 +131,7 @@ def evaluate(processed: Path = PROCESSED, labels_path: Path = LABELS) -> dict:
             result["refused_baselines"][s.sid] = refused
         else:
             reg = reg_n0
-        sc = score(reg, table, lab, skip_first=50 if s.sid == BASELINE_CAPTURE else 0)
-        if s.own_baseline and s.sid != BASELINE_CAPTURE:
-            sc["scored"] &= sc.groupby("device_mac").cumcount() >= 50
+        sc = score(reg, table, lab, skip_first=50 if s.own_baseline else 0)
         sc["scenario"] = s.sid
         frames.append(sc)
         c = counts(sc)

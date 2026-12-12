@@ -126,6 +126,7 @@ def real_scenarios() -> dict[str, str]:
             out["Real lab - attack"] = "attack"
     for cap in store_captures():
         out[STORE_PREFIX + cap] = cap
+    out.update(w13_scenarios())
     return out
 
 
@@ -144,7 +145,34 @@ def load_store(capture: str) -> Dataset:
                          baseline_features=read_feature_vectors(STORE_DB, capture=normal) if normal else None)
 
 
+W13_DIR = REAL_DIR / "w13"
+W13_PREFIX = "Week 13 - "
+
+
+def w13_scenarios() -> dict[str, str]:
+    """{sidebar label: scenario id} for the Week 13 FR-11 captures present in data/processed/w13/."""
+    from trustadapt.scenarios import SCENARIOS
+    return {f"{W13_PREFIX}{s.sid} {s.title}": s.sid for s in SCENARIOS if (W13_DIR / f"w13_{s.sid}_features.csv").exists()}
+
+
+def load_w13(sid: str) -> Dataset:
+    """One Week 13 capture, scored like anomaly/evaluate_w13.py: against the N0 baseline, or its own first 50 windows
+    for N0 and P1 (shown as LEARNING)."""
+    from trustadapt.scenarios import BASELINE_CAPTURE, by_id
+    feats = W13_DIR / f"w13_{sid}_features.csv"
+    if not feats.exists():
+        raise DataError(f"No Week 13 capture {sid} in {W13_DIR}.")
+    own = by_id(sid).own_baseline
+    base = BASELINE_CAPTURE if not own else sid
+    return build_dataset(feats, W13_DIR / f"w13_{base}_baseline.json",
+                         REAL_DEVICES_CSV if REAL_DEVICES_CSV.exists() else DEVICES_CSV,
+                         source=f"{W13_PREFIX}{sid} ({feats.name})",
+                         baseline_features=None if own else W13_DIR / f"w13_{BASELINE_CAPTURE}_features.csv")
+
+
 def load_real(scenario: str) -> Dataset:
+    if scenario.startswith(W13_PREFIX):
+        return load_w13(w13_scenarios()[scenario])
     if scenario.startswith(STORE_PREFIX):
         return load_store(scenario.removeprefix(STORE_PREFIX))
     normal = _latest("normal_*_features.csv")
