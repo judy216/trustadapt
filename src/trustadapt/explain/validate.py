@@ -284,17 +284,43 @@ def run_lab(verbose: bool = True) -> Dict[str, pd.DataFrame]:
             normal, bj = normal_real, _latest("normal_*_baseline.json")
             ports_file = REAL_DIR / csv.name.replace("_features.csv", "_ports.csv")
             ports = pd.read_csv(ports_file) if ports_file.exists() else None
+        runs[label] = _check(ds, csv, normal, bj, ports, label, verbose)
+    runs.update(run_w13(verbose))
+    return runs
+
+
+def run_w13(verbose: bool = True) -> Dict[str, pd.DataFrame]:
+    """Week 13 (Student 5): both checks on every FR-11 capture in data/processed/w13 (skipped if absent)."""
+    from trustadapt.dashboard.data import W13_DIR, load_w13, w13_scenarios
+    from trustadapt.scenarios import BASELINE_CAPTURE, by_id
+
+    runs = {}
+    for label, sid in w13_scenarios().items():
+        own = by_id(sid).own_baseline
+        base = sid if own else BASELINE_CAPTURE
+        csv = W13_DIR / f"w13_{sid}_features.csv"
+        ports_file = W13_DIR / f"w13_{sid}_ports.csv"
+        runs[label] = _check(load_w13(sid), csv, W13_DIR / f"w13_{base}_features.csv", W13_DIR / f"w13_{base}_baseline.json",
+                             pd.read_csv(ports_file) if ports_file.exists() else None, label, verbose)
+    return runs
+
+
+def _check(ds, csv, normal, bj, ports, label, verbose):
+    import json
+
+    from trustadapt.dashboard.scoring import score_features
+    if True:
         res = score_features(ds.features, ds.baseline_features)
         exps = list(res.explanations.values())
         v = check_feature_values(exps, pd.read_csv(csv), pd.read_csv(normal), json.load(open(bj)), ports)
         m = check_mapping(exps, res.table, res.profiles)
-        runs[label] = pd.concat([v, m], ignore_index=True)
+        out = pd.concat([v, m], ignore_index=True)
         if verbose:
-            n_an = int(res.table["anomalous"].sum())
-            by = res.table.loc[res.table["anomalous"], "method"].value_counts().to_dict()
+            n_an = int(res.table["anomalous"].fillna(False).astype(bool).sum())
+            by = res.table.loc[res.table["anomalous"].fillna(False).astype(bool), "method"].value_counts().to_dict()
             print(f"\n== {label}: {len(exps)} explained windows, {n_an} anomalous {by}")
-            print(runs[label][["check", "status", "checked", "failed", "what"]].to_string(index=False))
-    return runs
+            print(out[["check", "status", "checked", "failed", "what"]].to_string(index=False))
+    return out
 
 
 if __name__ == "__main__":
