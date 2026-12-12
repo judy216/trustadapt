@@ -127,6 +127,8 @@ Example action: `nft add element bridge trustadapt suspicious { 02:42:0a:4d:00:1
 | Student 5 - Integration | Code goes to `src/trustadapt/policy/` and `src/trustadapt/enforcement/`, tests in `tests/`, via PR | Branch `feature/enforcement-<task>` |
 
 ## 8. Open questions for the team
+Week 13 evidence for questions 1 and 3, and the FR-08 implementation: `docs/ACCESS_W13.md`.
+
 1. Do we agree on the four decisions in Section 5 (latch, hysteresis, 30-window verification, dry-run)?
 2. Should the dashboard (Student 4) get an "Release device" button for Blocked devices?
 3. Student 1: does the capture still see a device's traffic after the bridge drops it?
