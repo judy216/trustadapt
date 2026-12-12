@@ -22,7 +22,7 @@ Reproduce: `python -m trustadapt.policy.check_w13` (uses the windows scored by `
 Times are from the attack start to the end of the window where the level applied. Each level is one window
 (10 s) apart because the score falls about 30 points per severe window (finding F5).
 
-Devices without an attack: 19 device-scenarios, none restricted. The lowest score was 87.8 (P1, therm-01): the 13
+Devices without an attack: 19 device-scenarios, none restricted. The lowest score was 90.8 (N1, cam-01): the 13
 false alarms cost a few points each but never reached the Suspicious threshold (80).
 
 ## Decisions F1–F3 (still "proposal" in ACCESS_ENFORCEMENT_REVIEW.md)
@@ -32,7 +32,7 @@ Evidence from the Week 13 captures, for the team to mark each one **Agreed** or 
 | Rule | What it does | Week 13 evidence | Recommendation |
 |---|---|---|---|
 | F1 latch | Blocked stays Blocked until an administrator releases the device (restart at 50) | R1: the score alone returned to Trusted 443 s after the flood; without the latch cam-01 would have regained full access with no review. With the latch it stayed Blocked | Agree |
-| F2 hysteresis | Up only when 5 points above the next level for 3 windows; down at once | No healthy device came near a boundary (lowest 87.8), so nothing flapped; going down is immediate, so detection is not slowed | Agree (costs nothing, protects against flapping on noisier networks) |
+| F2 hysteresis | Up only when 5 points above the next level for 3 windows; down at once | No healthy device came near a boundary (lowest 90.8), so nothing flapped; going down is immediate, so detection is not slowed | Agree (costs nothing, protects against flapping on noisier networks) |
 | F3 re-verification | A Quarantined device needs 30 normal windows (5 min) to move to Suspicious | No device stayed in Quarantined: every attack went on to Blocked in the next window, where the latch applies instead | Agree, and note it only applies when a score stops between 20 and 49 |
 
 ## FR-08 enforcement (`src/trustadapt/enforcement/nft.py`)
