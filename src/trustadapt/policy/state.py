@@ -39,11 +39,18 @@ class DevicePolicy:
         self._up = 0                                # windows in a row above the up-threshold
         self._normal_run = 0                        # normal windows in a row (used while Quarantined)
 
-    def update(self, score: float, normal: bool = True, learning: bool = False) -> PolicyDecision:
+    def update(self, score: float, normal: bool = True, learning: bool = False, refused: bool = False, no_data: bool = False) -> PolicyDecision:
         """One 10 s window. `normal` = the window had no anomaly (severity at most the anomaly threshold)."""
+        previous = self.level
+        if no_data and previous is not None:
+            return self._decision(previous, previous, "no_data", detail="empty window under enforcement; keeping last level")
+
         instant = level_for_score(score)
         self._normal_run = self._normal_run + 1 if normal else 0
-        previous = self.level
+
+        if refused:
+            self.level, self._up = LEVEL_BY_NAME["Suspicious"], 0
+            return self._decision(instant, previous, "learning", detail="baseline refused; held at Suspicious (suspicious_mqtt) until admin re-runs learning", tags=(LEARNING.name,))
 
         if learning:                                                    # F4: new device
             self.level, self._up = LEVEL_BY_NAME["Suspicious"], 0

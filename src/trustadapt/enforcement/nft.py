@@ -152,7 +152,16 @@ def main(argv=None) -> int:
     ap.add_argument("--scenario", help="Week 13 scenario id: replay its access levels through the enforcer")
     ap.add_argument("--apply", action="store_true", help="really run nft (Linux, root, lab bridge present)")
     ap.add_argument("--audit", type=Path, default=None, help="CSV audit log to append to")
+    ap.add_argument("--release", metavar="MAC", default=None, help="Administrator release (F1): move MAC to Suspicious")
     a = ap.parse_args(argv)
+    if a.release:
+        enf = Enforcer(apply=a.apply, audit_path=a.audit)
+        row = enf.release(a.release)
+        w = csv.DictWriter(sys.stdout, fieldnames=AUDIT_COLUMNS)
+        w.writeheader()
+        if row:
+            w.writerow(row)
+        return 0
     if a.ruleset or not a.scenario:
         print(ruleset())
         return 0

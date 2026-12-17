@@ -41,6 +41,8 @@ for i in range(0, len(cards), per_row):
                           else f"{c['trend']:+.1f} in the last minute")
                 st.progress(int(round(c["score"])) / 100)
                 st.caption(f"Access: {c['access']}")
+                if c["level"] == "Blocked" and float(c["score"]) >= 50:
+                    st.warning("Awaiting release — score recovered while Blocked (F1 latch)")
             else:
                 st.metric("Trust score", "-")
                 if c["level"] == "No baseline":                       # Week 13 (P1): learning was refused, not unfinished

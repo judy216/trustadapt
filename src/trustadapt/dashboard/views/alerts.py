@@ -33,6 +33,15 @@ with events_tab:
             "trust_level": "Level", "access_decision": st.column_config.TextColumn("Access (engine)", width="medium"),
             "why": st.column_config.TextColumn("Why (points lost)", width="large")})
         st.download_button("Download events (CSV)", ev.to_csv(index=False).encode(), "trustadapt_events.csv",
+
+        audit_df = ev[ev["event"] == "Level change"].copy()
+        with st.expander(f"Audit log (level changes) ({len(audit_df)})", expanded=False):
+            st.caption("FR-08 enforcement runs in dry-run by default; demo uses this audit log + test_enforcement.py.")
+            if audit_df.empty:
+                st.info("No level changes recorded in the selected range.")
+            else:
+                st.dataframe(audit_df, hide_index=True, use_container_width=True)
+                st.download_button("Download audit log (CSV)", audit_df.to_csv(index=False).encode(), "trustadapt_audit_log.csv", "text/csv")
                            "text/csv", icon=":material/download:")
 
 with model_tab:
